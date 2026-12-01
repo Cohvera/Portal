@@ -29,7 +29,24 @@ test('monthly statistics show creation month and corrected won phase; excluded s
     {...project.sourceDocuments![0],statusCode:'07',statusLabel:'07 - In uitvoering',dates:{created_date:'2026-11-30',document_date:'2026-12-01'}},
     {...project.sourceDocuments![0],sourceId:'lost',name:'Excluded lost record',statusCode:'04'},
   ]}]);
-  assert.match(html,/november 2026/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
+  assert.match(html,/Jaar 2026/); assert.match(html,/2026-11: 1 offertes/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
   assert.doesNotMatch(html,/december 2026|Excluded lost record|Niet vastgesteld|geen gewonnen offerte/);
   assert.match(html,/startmoment van de offerte/);
+});
+
+test('dashboard exposes period controls, expandable parts and measured SLA coverage',()=>{
+  const base=project.sourceDocuments![0];
+  const html=render(false,'',[{...project,sourceSeenAt:'2026-12-01',sourceDocuments:[
+    {...base,sourceId:'one',number:'Q1',name:'Leidingen',statusCode:'03',dates:{created_date:'2026-11-20',status_date:'2026-11-25'}},
+    {...base,sourceId:'two',number:'Q2',name:'Warmtepomp',statusCode:'07',dates:{created_date:'2026-11-20',status_date:'2026-11-30'}},
+  ]}]);
+  assert.match(html,/<select[^>]*>.*2026/s);
+  assert.match(html,/Maand<select/);
+  assert.match(html,/Jaar 2026/);
+  assert.match(html,/<details class="offer-group">/);
+  assert.match(html,/2 offertes \/ deeloffertes/);
+  assert.match(html,/Leidingen/); assert.match(html,/Warmtepomp/);
+  assert.match(html,/5 dagen/); assert.match(html,/1 van 2 offertes meetbaar/);
+  assert.match(html,/Aantal offertes per aanmaakmaand/);
+  assert.doesNotMatch(html,/NaN|Infinity|63,0%|5,26M/);
 });

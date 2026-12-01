@@ -33,7 +33,8 @@ export function quotationData(projects: Project[]) {
     // Aangemaakt is the offer's start date and month trigger. Never substitute
     // its parent's date, document date, status date or Portal import timestamp.
     const startedAt = projectDate({...project, sourceDates: document.dates});
-    return [{key, project, document, stage, startedAt}];
+    const {sentAt, slaDays} = quotationSla(project, document);
+    return [{key, project, document, stage, startedAt, sentAt, slaDays}];
   })).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.key.localeCompare(b.key));
   const months = new Map<string, {month: string; total: number; counts: Record<SalesStage, number>}>();
   let undated = 0;
@@ -44,4 +45,32 @@ export function quotationData(projects: Project[]) {
     bucket.total++; bucket.counts[row.stage]++; months.set(month, bucket);
   }
   return {projects: roots, quotations, months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)), undated};
+}
+
+// StatDat dates the current source status, so it only represents sending while
+// the document is currently 03. An order/execution StatDat is not a sent date.
+export function quotationSla(project: Project, document: PlenionDocument) {
+  const start = projectDate({...project, sourceDates: document.dates});
+  const sent = salesStage(document.statusCode, document.statusLabel) === 'Verstuurd'
+    ? projectDate({...project, sourceDates: {created_date: document.dates?.status_date ?? null}}) : null;
+  const observed = project.sourceSeenAt?.slice(0, 10);
+  if (!start || !sent || sent < start || (observed && sent > observed)) return {sentAt: null, slaDays: null};
+  return {sentAt: sent, slaDays: Math.round((Date.parse(sent) - Date.parse(start)) / 86400000)};
+}
+export type QuotationRow = ReturnType<typeof quotationData>['quotations'][number];
+export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0});
+export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string) {
+  const rows = data.quotations.filter(row => row.startedAt && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
+  const counts = emptyStageCounts();
+  const groups = new Map<string, {key: string; project: Project; rows: QuotationRow[]}>();
+  for (const row of rows) {
+    counts[row.stage]++;
+    const key = JSON.stringify([row.project.companyCode, row.project.id]);
+    const group = groups.get(key) ?? {key, project: row.project, rows: []};
+    group.rows.push(row); groups.set(key, group);
+  }
+  const samples = rows.flatMap(row => row.slaDays === null ? [] : [row.slaDays]);
+  const averageSla = samples.length ? samples.reduce((sum, days) => sum + days, 0) / samples.length : null;
+  const months = data.months.filter(bucket => (year === 'all' || bucket.month.slice(0, 4) === year) && (month === 'all' || bucket.month.slice(5, 7) === month));
+  return {rows, counts, groups: [...groups.values()].map(group => ({...group, allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, months};
 }

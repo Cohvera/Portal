@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {quotationData, salesStage} from './sales-quotations';
+import {quotationData, salesStage, quotationSla, quotationDashboard} from './sales-quotations';
 import {supportsAllCompanies, isPerformanceSalesRoute} from './company-routes';
 import type {Project, PlenionDocument} from './projects';
 const document: PlenionDocument = {sourceId:'12',number:'1809642',name:'Offerte',description:'',statusCode:'02',statusLabel:'02 - Offerte',documentType:'601',versionNumber:'1',revisionClosed:false,closed:false};
@@ -74,4 +74,34 @@ test('a status change to won stays in its original creation month', () => {
   const after=quotationData([{...input,sourceDocuments:[{...input.sourceDocuments[0],statusCode:'07',dates:{...input.sourceDocuments[0].dates,status_date:'2026-12-01'}}]}]);
   assert.equal(before.months[0].month,after.months[0].month);
   assert.equal(after.months[0].month,'2026-10'); assert.equal(after.months[0].counts.Gewonnen,1);
+});
+
+test('SLA measures calendar days from Aangemaakt to status date only for current 03', () => {
+  const source={...project,sourceSeenAt:'2026-12-01T10:00:00Z'};
+  const sent={...document,statusCode:'03',dates:{created_date:'2026-11-25T23:59:59',status_date:'2026-11-30T01:00:00',document_date:'2026-11-27'}};
+  assert.deepEqual(quotationSla(source,sent),{sentAt:'2026-11-30',slaDays:5});
+  assert.equal(quotationSla(source,{...sent,dates:{created_date:'2026-11-30',status_date:'2026-11-30'}}).slaDays,0);
+  for(const code of ['01','02','05','06','07']) assert.equal(quotationSla(source,{...sent,statusCode:code}).slaDays,null);
+  for(const dates of [{created_date:'2026-11-30'}, {status_date:'2026-11-30'}, {created_date:'2026-11-30',status_date:'2026-11-29'}, {created_date:'2026-11-30',status_date:'2026-12-02'}, {created_date:'2026-11-30',status_date:'2026-02-30'}]) assert.equal(quotationSla(source,{...sent,dates:dates as Record<string,string|null>}).slaDays,null);
+});
+test('period-scoped totals, charts, part groups and SLA share the creation-date cohort', () => {
+  const source={...project,sourceSeenAt:'2026-12-01T10:00:00Z',sourceDocuments:[
+    {...document,sourceId:'a',statusCode:'03',dates:{created_date:'2026-11-20',status_date:'2026-11-25'}},
+    {...document,sourceId:'b',statusCode:'03',dates:{created_date:'2026-11-23',status_date:'2026-11-30'}},
+    {...document,sourceId:'c',statusCode:'07',dates:{created_date:'2026-11-24',status_date:'2026-11-30'}},
+    {...document,sourceId:'d',statusCode:'03',dates:{created_date:'2026-10-01',status_date:'2026-10-31'}},
+    {...document,sourceId:'unknown',statusCode:'03'},
+  ]};
+  const data=quotationData([source,{...source,id:'warco-root',companyCode:'WARCO',sourceDocuments:[{...document,sourceId:'a',dates:{created_date:'2025-11-01'}}]}]);
+  const november=quotationDashboard(data,'2026','11');
+  assert.equal(november.rows.length,3); assert.equal(november.groups.length,1); assert.equal(november.groups[0].rows.length,3);
+  assert.equal(november.groups[0].allRows.length,5);
+  assert.equal(november.counts.Gewonnen,1); assert.equal(november.counts.Verstuurd,2);
+  assert.equal(november.averageSla,6); assert.equal(november.slaSamples,2);
+  assert.equal(november.months.reduce((sum,bucket)=>sum+bucket.total,0),3);
+  assert.equal(quotationDashboard(data,'2026','all').rows.length,4);
+  assert.equal(quotationDashboard(data,'2025','11').groups[0].project.companyCode,'WARCO');
+  assert.equal(quotationDashboard(data,'2026','12').averageSla,null);
+  assert.equal(quotationDashboard(data,'2026','12').rows.length,0);
+  assert.equal(data.undated,1);
 });
