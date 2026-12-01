@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {quotationData, salesStage, quotationSla, quotationDashboard, quotationPriceCents} from './sales-quotations';
+import {quotationData, salesStage, quotationSla, quotationDashboard, quotationPriceCents, quotationDeadline, quotationCountdown} from './sales-quotations';
 import {supportsAllCompanies, isPerformanceSalesRoute} from './company-routes';
 import type {Project, PlenionDocument} from './projects';
 const document: PlenionDocument = {sourceId:'12',number:'1809642',name:'Offerte',description:'',statusCode:'02',statusLabel:'02 - Offerte',documentType:'601',versionNumber:'1',revisionClosed:false,closed:false};
@@ -165,7 +165,7 @@ test('a status change to won stays in its original creation month', () => {
 test('SLA measures calendar days from Aangemaakt to status date only for current 03', () => {
   const source={...project,sourceSeenAt:'2026-12-01T10:00:00Z'};
   const sent={...document,statusCode:'03',dates:{created_date:'2026-11-25T23:59:59',status_date:'2026-11-30T01:00:00',document_date:'2026-11-27'}};
-  assert.deepEqual(quotationSla(source,sent),{sentAt:'2026-11-30',slaDays:5});
+  assert.deepEqual(quotationSla(source,sent),{sentAt:'2026-11-30',slaDays:5,slaBasis:'source'});
   assert.equal(quotationSla(source,{...sent,dates:{created_date:'2026-11-30',status_date:'2026-11-30'}}).slaDays,0);
   for(const code of ['01','02','05','06','07']) assert.equal(quotationSla(source,{...sent,statusCode:code}).slaDays,null);
   for(const dates of [{created_date:'2026-11-30'}, {status_date:'2026-11-30'}, {created_date:'2026-11-30',status_date:'2026-11-29'}, {created_date:'2026-11-30',status_date:'2026-12-02'}, {created_date:'2026-11-30',status_date:'2026-02-30'}]) assert.equal(quotationSla(source,{...sent,dates:dates as Record<string,string|null>}).slaDays,null);
@@ -213,4 +213,31 @@ test('status selection consistently filters totals, monthly chart, groups and SL
   assert.equal(quotationDashboard(data,'2026','11','all').rows.length,6);
   assert.equal(quotationDashboard(data,'2026','all','Verstuurd').rows.length,2);
   assert.equal(quotationDashboard(data,'2026','12','Gewonnen').rows.length,0);
+});
+
+test('offerte deadlines count calendar days and inherit an explicitly labelled project deadline',()=>{
+  const root={...project,sourceRecordId:'root-record',sourceDates:{deadline:'2026-12-04'}};
+  assert.deepEqual(quotationDeadline(root,document),{deadlineAt:'2026-12-04',deadlineOrigin:'project'});
+  assert.deepEqual(quotationDeadline(root,{...document,dates:{deadline:'2026-12-03'}}),{deadlineAt:'2026-12-03',deadlineOrigin:'offerte'});
+  assert.equal(quotationDeadline(root,{...document,dates:{deadline:'2026-02-30'}}).deadlineAt,null);
+  assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-01').label,'Nog 3 dagen');
+  assert.equal(quotationCountdown('2026-12-04','Voltooid door calculator','2026-12-03').label,'Nog 1 dag');
+  assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-04').label,'Vandaag indienen');
+  assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-05').label,'1 dag te laat');
+  for(const stage of ['Verstuurd','Gewonnen'] as const)assert.equal(quotationCountdown('2026-12-04',stage,'2026-12-05').tone,'done');
+  assert.equal(quotationCountdown(null,'In opmaak','2026-12-01').label,'Geen offertedeadline');
+});
+test('recorded source sending date survives 03 to won without using the later status date',()=>{
+  const root={...project,sourceSeenAt:'2026-12-01',sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'02',fromStatusLabel:'02',statusCode:'03',statusLabel:'03 - Verstuurd',sourceChangedAt:'2026-11-25',previousObservedAt:'2026-11-24T10:00:00Z',observedAt:'2026-11-26T10:00:00Z'}]};
+  const won={...document,statusCode:'05',dates:{created_date:'2026-11-20',status_date:'2026-11-30'}};
+  assert.deepEqual(quotationSla(root,won),{sentAt:'2026-11-25',slaDays:5,slaBasis:'source'});
+  const estimated={...root,sourceStatusEvents:root.sourceStatusEvents.map(event=>({...event,sourceChangedAt:null}))};
+  assert.deepEqual(quotationSla(estimated,won),{sentAt:'2026-11-26',slaDays:6,slaBasis:'sync'});
+  const firstSeen={...estimated,sourceStatusEvents:estimated.sourceStatusEvents.map(event=>({...event,kind:'baseline',previousObservedAt:null}))};
+  assert.equal(quotationSla(firstSeen,won).slaDays,null);
+});
+
+test('a rejected or stale source date in recorded history is not reused as an exact SLA fallback',()=>{
+  const root={...project,sourceSeenAt:'2026-12-01',sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'01',fromStatusLabel:'01',statusCode:'03',statusLabel:'03 - Verstuurd',sourceChangedAt:null,previousObservedAt:null,observedAt:'2026-12-01T10:00:00Z'}]};
+  assert.equal(quotationSla(root,{...document,statusCode:'03',dates:{created_date:'2026-11-20',status_date:'2026-11-21'}}).slaDays,null);
 });
