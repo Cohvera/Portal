@@ -46,6 +46,8 @@ jobs:
         run: pnpm test
       - name: Sales and company scope regressions
         run: pnpm test:sales
+      - name: Source status history and reader import
+        run: pnpm test:source-status
       - name: Build
         run: pnpm build
       - name: Build deployment containers

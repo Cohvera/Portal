@@ -65,8 +65,9 @@ export function quotationData(projects: Project[]) {
     // Aangemaakt is the offer's start date and month trigger. Never substitute
     // its parent's date, document date, status date or Portal import timestamp.
     const startedAt = projectDate({...project, sourceDates: document.dates});
-    const {sentAt, slaDays} = quotationSla(project, document);
-    return [{key, project, document, stage, startedAt, sentAt, slaDays, priceCents: quotationPriceCents(document)}];
+    const {sentAt, slaDays, slaBasis} = quotationSla(project, document);
+    const deadline = quotationDeadline(project, document);
+    return [{key, project, document, stage, startedAt, sentAt, slaDays, slaBasis, ...deadline, priceCents: quotationPriceCents(document)}];
   })).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.key.localeCompare(b.key));
   const months = new Map<string, {month: string; total: number; counts: Record<SalesStage, number>}>();
   let undated = 0;
@@ -79,15 +80,44 @@ export function quotationData(projects: Project[]) {
   return {projects: roots, quotations, months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)), undated};
 }
 
-// StatDat dates the current source status, so it only represents sending while
-// the document is currently 03. An order/execution StatDat is not a sent date.
+function sourceDay(value?:string|null) {
+  return projectDate({name:'',customer:'',owner:'',status:'',externalSource:'PLENION',sourceDates:{created_date:value??null}});
+}
+function brusselsDay(value:string) {
+  const parsed=new Date(value);
+  return Number.isFinite(parsed.getTime())?parsed.toLocaleDateString('sv-SE',{timeZone:'Europe/Brussels'}):null;
+}
 export function quotationSla(project: Project, document: PlenionDocument) {
-  const start = projectDate({...project, sourceDates: document.dates});
-  const sent = salesStage(document.statusCode, document.statusLabel) === 'Verstuurd'
-    ? projectDate({...project, sourceDates: {created_date: document.dates?.status_date ?? null}}) : null;
-  const observed = project.sourceSeenAt?.slice(0, 10);
-  if (!start || !sent || sent < start || (observed && sent > observed)) return {sentAt: null, slaDays: null};
-  return {sentAt: sent, slaDays: Math.round((Date.parse(sent) - Date.parse(start)) / 86400000)};
+  const start = sourceDay(document.dates?.created_date);
+  const observed = project.sourceSeenAt ? brusselsDay(project.sourceSeenAt) : null;
+  const history=(project.sourceStatusEvents??[]).filter(event=>event.sourceRecordId===document.sourceId && event.statusCode==='03').sort((a,b)=>a.observedAt.localeCompare(b.observedAt));
+  let sent:string|null=null,basis:'source'|'sync'|null=null;
+  for(const event of history) {
+    const source=sourceDay(event.sourceChangedAt);
+    const sync=event.kind==='transition' && event.fromStatusCode!=='03' && event.previousObservedAt ? brusselsDay(event.observedAt) : null;
+    const candidate=source??sync;
+    if(candidate && start && candidate>=start && (!observed || candidate<=observed)) {sent=candidate;basis=source?'source':'sync';break;}
+  }
+  if(!sent && !history.length && salesStage(document.statusCode,document.statusLabel)==='Verstuurd') {
+    sent=sourceDay(document.dates?.status_date);basis=sent?'source':null;
+  }
+  if(!start || !sent || sent<start || (observed && sent>observed))return {sentAt:null,slaDays:null,slaBasis:null};
+  return {sentAt:sent,slaDays:Math.round((Date.parse(sent)-Date.parse(start))/86400000),slaBasis:basis};
+}
+export function quotationDeadline(project:Project,document:PlenionDocument) {
+  const own=document.dates?.deadline?.trim();
+  const deadlineAt=sourceDay(own || project.sourceDates?.deadline);
+  const deadlineOrigin=deadlineAt ? (own && document.sourceId!==project.sourceRecordId?'offerte':'project') : null;
+  return {deadlineAt,deadlineOrigin};
+}
+export function quotationCountdown(deadline:string|null,stage:SalesStage,today:string|null) {
+  if(!deadline)return {tone:'neutral',label:'Geen offertedeadline'};
+  if(stage==='Verstuurd'||stage==='Gewonnen')return {tone:'done',label:stage==='Gewonnen'?'Gewonnen':'Reeds verstuurd'};
+  if(!today)return {tone:'neutral',label:'Aftelling laden…'};
+  const days=Math.round((Date.parse(deadline)-Date.parse(today))/86400000);
+  if(days<0)return {tone:'late',label:Math.abs(days)+(days===-1?' dag':' dagen')+' te laat'};
+  if(days===0)return {tone:'today',label:'Vandaag indienen'};
+  return {tone:days<=3?'soon':'normal',label:'Nog '+days+(days===1?' dag':' dagen')};
 }
 export type QuotationRow = ReturnType<typeof quotationData>['quotations'][number];
 export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0});
@@ -111,5 +141,5 @@ export function quotationDashboard(data: ReturnType<typeof quotationData>, year:
     bucket.total++; bucket.counts[row.stage]++; monthCounts.set(key, bucket);
   }
   const months = [...monthCounts.values()].sort((a, b) => b.month.localeCompare(a.month));
-  return {rows, counts, ...values, groups: [...groups.values()].map(group => ({...group, ...quotationValues(group.rows), allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, months};
+  return {rows, counts, ...values, groups: [...groups.values()].map(group => ({...group, ...quotationValues(group.rows), allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, estimatedSlaSamples: rows.filter(row=>row.slaDays!==null && row.slaBasis==='sync').length, months};
 }

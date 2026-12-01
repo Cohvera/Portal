@@ -184,6 +184,7 @@ model Project {
   sourceExtraFields Json?
   sourceDates Json?
   sourceEvents ProjectSourceEvent[]
+  sourceStatusEvents ProjectSourceStatusEvent[]
   sourceDocuments Json?
   sourceDescription String?
   sourcePlannedAt DateTime? @db.Date
@@ -396,4 +397,24 @@ model TeamleaderSyncRun {
   projectCount Int?
   error String?
   @@index([companyCode, finishedAt])
+}
+
+// Append-only source snapshots and observed status transitions, scoped via project/company.
+model ProjectSourceStatusEvent {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields:[projectId], references:[id], onDelete:Cascade)
+  sourceRecordId String
+  recordNumber String
+  kind String
+  fromStatusId String?
+  fromStatusCode String?
+  fromStatusLabel String?
+  statusId String
+  statusCode String
+  statusLabel String
+  sourceChangedAt String?
+  previousObservedAt DateTime?
+  observedAt DateTime
+  @@unique([projectId, sourceRecordId, observedAt])
 }

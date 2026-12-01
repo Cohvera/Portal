@@ -1,3 +1,4 @@
+import {sourceStatusEvents} from './source-status-history';
 import {extraFields,projectFilter} from "./qbox-config";
 import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
 import { prisma } from "@cohvera/database";
@@ -121,7 +122,7 @@ export async function importReaderProjects(companyCode: string, input: unknown) 
       return {count: parsed.projects.length, skipped: parsed.skipped, documentCount: parsed.documentCount, duplicate: true};
     if (previous && previous.sourceObservedAt.getTime() === parsed.observed.getTime())
       throw new ConflictException("Dezelfde bronstand heeft andere inhoud.");
-    const oldProjects = parsed.lifecycle ? await tx.project.findMany({where:{companyId:company.id,externalSource:"PLENION",sourceParentRecordId:null}}) : [];
+    const oldProjects = parsed.lifecycle ? await tx.project.findMany({where:{companyId:company.id,externalSource:"PLENION",sourceParentRecordId:null},include:{sourceStatusEvents:{select:{sourceRecordId:true}}}}) : [];
     const oldByNumber = new Map(oldProjects.map(p=>[p.externalId,p]));
     const recordChanges = parsed.lifecycle && previous?.contractVersion === 7;
     for (const p of parsed.projects) {
@@ -136,6 +137,10 @@ export async function importReaderProjects(companyCode: string, input: unknown) 
           customer:"", owner:"", status:"Actief", statusColor:"#2563eb"},
         update:source,
       });
+      if(parsed.lifecycle){
+        const history=sourceStatusEvents(oldByNumber.get(p.number),p,parsed.observed);
+        if(history.length)await tx.projectSourceStatusEvent.createMany({data:history.map(event=>({...event,projectId:saved.id})),skipDuplicates:true});
+      }
       if(recordChanges){
         const old = oldByNumber.get(p.number);
         // First receipt is a per-project baseline, not evidence of creation in Plenion.

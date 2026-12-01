@@ -29,7 +29,7 @@ test("import upserts only selected projects and preserves local fields", async (
       $executeRaw: async () => 1,
       company: {findUnique: async () => ({id:"qhome-id",isActive:true})},
       qboxReaderConfig:{findUnique:async()=>null},
-      qboxImport: {findUnique:async()=>null, upsert:async()=>({})},
+      projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport: {findUnique:async()=>null, upsert:async()=>({})},
       project: {upsert:async (args:any)=>{calls.push(args); return {};}},
     });
     const result = await importReaderProjects("QHOME", batch([row, {...row,source_id:"13",number:"2",status_code:"02"}]));
@@ -72,7 +72,7 @@ test("reimport marks old child projects without deleting data or moving other co
       $executeRaw:async(parts:TemplateStringsArray,...params:unknown[])=>{queries.push({sql:parts.join("?"),params});return 1;},
       company:{findUnique:async()=>({id:"qhome-id",isActive:true})},
       qboxReaderConfig:{findUnique:async()=>null},
-      qboxImport:{findUnique:async()=>null,upsert:async()=>({})},
+      projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport:{findUnique:async()=>null,upsert:async()=>({})},
       project:{upsert:async(args:any)=>{roots.push(args);}},
     });
     const result = await importReaderProjects("QHOME",groupedBatch([parent,child,otherParent,otherChild]));
@@ -110,7 +110,7 @@ test("departures preserve first date and returning projects clear it", async () 
     (prisma as any).$transaction=async(run:any)=>run({
       $executeRaw:async()=>1,company:{findUnique:async()=>({id:"warco-id",isActive:true})},
       qboxReaderConfig:{findUnique:async()=>null},
-      qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
+      projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
       project:{upsert:async(args:any)=>{roots.push(args);},updateMany:async(args:any)=>{updates.push(args);}},
     });
     const empty={...groupedBatch([]),fetched_at:departed.toISOString()};
@@ -144,7 +144,7 @@ test("v3 establishes baseline, then records changes, rejects downgrade and dupli
   (prisma as any).$transaction=async(run:any)=>run({
    $executeRaw:async()=>1,company:{findUnique:async()=>({id:"warco-id",isActive:true})},
    qboxReaderConfig:{findUnique:async()=>null},
-      qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
+      projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
    project:{findMany:async(args:any)=>{assert.equal(args.where.companyId,"warco-id");return stored?[stored]:[];},
     upsert:async(args:any)=>{stored={...(stored || args.create),...args.update,id:"root-id",externalId:parent.number};return stored;},updateMany:async()=>({count:0})},
    projectSourceEvent:{createMany:async(args:any)=>events.push(...args.data),create:async(args:any)=>events.push(args.data)},
@@ -214,7 +214,7 @@ test('import rejects stale selection and old readers before modifying projects; 
   (prisma as any).$transaction=async(fn:any)=>fn({
    $executeRaw:async()=>1,company:{findUnique:async()=>({id:'warco',isActive:true})},
    qboxReaderConfig:{findUnique:async(args:any)=>{assert.equal(args.where.companyCode,'WARCO');return {revision:3,projectFilter:selection};}},
-   qboxImport:{findUnique:async()=>null,upsert:async()=>{written=true;}},
+   projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport:{findUnique:async()=>null,upsert:async()=>{written=true;}},
    project:{findMany:async()=>[]},
   });
   const body={...batch([]),schema_version:3};
@@ -233,7 +233,7 @@ test('newly visible projects are baselines and returning projects retain real st
   (prisma as any).$transaction=async(run:any)=>run({
    $executeRaw:async()=>1,company:{findUnique:async()=>({id:'warco-id',isActive:true})},
    qboxReaderConfig:{findUnique:async()=>({projectFilter:selection,revision:1})},
-   qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
+   projectSourceStatusEvent:{createMany:async()=>({count:0})}, qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
    project:{findMany:async()=>[...stored.values()],upsert:async(args:any)=>{const number=args.where.companyId_externalSource_externalId.externalId;const value={...(stored.get(number)||args.create),...args.update,id:number};stored.set(number,value);return value;},
     updateMany:async(args:any)=>{if(args.data.sourceOutOfSelectionAt)for(const p of stored.values())if(p.sourceSeenAt.getTime()===args.where.sourceSeenAt.getTime())p.sourceOutOfSelectionAt=args.data.sourceOutOfSelectionAt;return {count:0};}},
    projectSourceEvent:{createMany:async(args:any)=>events.push(...args.data),create:async(args:any)=>events.push(args.data)},
@@ -264,4 +264,29 @@ test('ID selection validates parent STAT even when status codes are identical',(
  const parsed=parseReaderImport('WARCO',body);
  assert.equal(parsed.projects[0].statusId,'100');assert.equal(parsed.projects[0].documents.length,1);
  assert.throws(()=>parseReaderImport('WARCO',{...body,selection:{...body.selection,statusIds:['200']}}));
+});
+
+test('successful Q-box snapshots persist status baselines and transitions exactly once per document',async()=>{
+ const {prisma}=await import('@cohvera/database'); const {importReaderProjects}=await import('./reader-import');
+ const original=prisma.$transaction;let previous:any=null,stored:any=null;const history:any[]=[];const now=Date.now();
+ try {
+  (prisma as any).$transaction=async(run:any)=>run({
+   $executeRaw:async()=>1,company:{findUnique:async()=>({id:'warco-id',isActive:true})},qboxReaderConfig:{findUnique:async()=>null},
+   qboxImport:{findUnique:async()=>previous,upsert:async(args:any)=>{previous=args.update;}},
+   project:{findMany:async(args:any)=>{assert.equal(args.where.companyId,'warco-id');return stored?[{...stored,sourceStatusEvents:history.map(event=>({sourceRecordId:event.sourceRecordId}))}]:[];},
+    upsert:async(args:any)=>{stored={...(stored??args.create),...args.update,id:'root-id',externalId:parent.number};return stored;},updateMany:async()=>({count:0})},
+   projectSourceStatusEvent:{createMany:async(args:any)=>{assert.equal(args.skipDuplicates,true);for(const row of args.data){assert.equal(row.projectId,'root-id');if(!history.some(event=>event.sourceRecordId===row.sourceRecordId && event.observedAt.getTime()===row.observedAt.getTime()))history.push(row);}}},
+   projectSourceEvent:{createMany:async()=>({count:0})},
+  });
+  const ingest=(code:string,tick:number)=>importReaderProjects('WARCO',{...lifecycleBatch([parent,{...child,status_id:code,status_code:code,status_label:code+' - Source status',created_date:'2026-01-01'}]),fetched_at:new Date(now-60000+tick*1000).toISOString()});
+  await ingest('01',0);assert.equal(history.length,2);assert(history.every(row=>row.kind==='baseline'));
+  await ingest('01',1);assert.equal(history.length,2);
+  await ingest('02',2);await ingest('03',3);await ingest('05',4);
+  const transitions=history.filter(row=>row.kind==='transition');assert.equal(transitions.length,3);
+  assert.deepEqual(transitions.map(row=>[row.fromStatusCode,row.statusCode]),[['01','02'],['02','03'],['03','05']]);
+  assert(transitions.every(row=>row.sourceChangedAt===null && row.previousObservedAt instanceof Date));
+  await ingest('05',4);assert.equal(history.length,5);
+  await assert.rejects(()=>ingest('02',2),/nieuwere/);assert.equal(history.length,5);
+  await assert.rejects(()=>ingest('07',4),/andere inhoud/);assert.equal(history.length,5);
+ } finally {prisma.$transaction=original;}
 });
