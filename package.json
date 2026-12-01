@@ -12,7 +12,7 @@
     "db:generate": "pnpm --filter @cohvera/database prisma:generate",
     "db:migrate": "pnpm --filter @cohvera/database prisma:migrate",
     "db:seed": "pnpm --filter @cohvera/database prisma:seed",
-    "test:sales": "pnpm --filter @cohvera/api exec tsx --tsconfig ../../apps/web/tsconfig.test.json --test ../../apps/web/lib/sales-quotations.test.ts ../../apps/web/lib/sales-render.test.ts ../../apps/web/lib/project-companies.test.ts ../../apps/web/lib/project-overview.test.ts",
+    "test:sales": "pnpm --filter @cohvera/api exec tsx --tsconfig ../../apps/web/tsconfig.test.json --test ../../apps/web/lib/sales-quotations.test.ts ../../apps/web/lib/sales-render.test.ts ../../apps/web/lib/project-companies.test.ts ../../apps/web/lib/project-overview.test.ts ../../apps/web/lib/sales-board-report.test.ts",
     "test:source-status": "pnpm --filter @cohvera/api exec tsx --test src/integrations/source-status-history.test.ts src/integrations/reader-import.test.ts"
   },
   "devDependencies": {

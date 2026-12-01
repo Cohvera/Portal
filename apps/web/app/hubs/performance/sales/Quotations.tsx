@@ -3,9 +3,11 @@ import Link from 'next/link';
 import {useEffect, useState} from 'react';
 import {useCompany} from '../../../PortalShell';
 import {useProjects} from '../../../../lib/projects';
-import {quotationData, quotationDashboard, quotationCountdown, salesStages, type SalesStage, type QuotationRow} from '../../../../lib/sales-quotations';
+import {quotationData, quotationDashboard, quotationCountdown, quotationAge, projectQuotationTiming, salesStages, type SalesStage, type QuotationRow} from '../../../../lib/sales-quotations';
 import {OfferBars, OfferDonut, monthNames, stageColors} from './QuotationCharts';
 import {SourceStatusHistory} from '../../../projects/SourceStatusHistory';
+import {buildSalesBoardReport} from '../../../../lib/sales-board-report';
+import {ALL_COMPANIES} from '../../../../lib/project-companies';
 import {formatProjectDate} from '../../../../lib/project-overview';
 
 export default function Quotations() {
@@ -39,7 +41,7 @@ function OfferDetails({rows, selectedKeys, today}: {rows: QuotationRow[]; select
     <p>{row.project.companyName || row.project.companyCode} · {row.project.name}</p>
     {row.document.description && row.document.description !== row.document.name && <p>{row.document.description}</p>}
     <dl><div><dt>Aangemaakt</dt><dd>{date(row.startedAt)}</dd></div><div><dt>Verstuurd{row.slaBasis==='sync'?' (syncwaarneming)':''}</dt><dd>{date(row.sentAt)}</dd></div><div><dt>SLA · kalenderdagen</dt><dd>{row.slaBasis==='sync'?'≈ ':''}{days(row.slaDays)}</dd></div><div><dt>Prijs calculatie project</dt><dd>{money(row.priceCents === null ? null : row.priceCents / 100)}</dd></div></dl>
-    <Deadline row={row} today={today}/>
+    <div className="offer-timing"><span className="offer-age">{quotationAge(row.startedAt,today,row.stage==='In opmaak'||row.stage==='Voltooid door calculator').ageLabel}</span><Deadline row={row} today={today}/></div>
     <SourceStatusHistory events={row.project.sourceStatusEvents} recordId={row.document.sourceId}/>
     {selectedKeys && !selectedKeys.has(row.key) && <p className="offer-outside">Buiten geselecteerde periode of status · niet meegeteld in de cijfers</p>}
     <small>Bronstatus: {row.document.statusLabel || row.document.statusCode} · Versie {row.document.versionNumber || 'onbekend'}</small>
@@ -49,11 +51,14 @@ function Deadline({row,today}:{row:QuotationRow;today:string|null}) {
   const clock=quotationCountdown(row.deadlineAt,row.stage,today);
   return <span className={'offer-deadline offer-deadline-'+clock.tone}><strong>{clock.label}</strong>{row.deadlineAt && <small>{row.deadlineOrigin==='project'?'Projectdeadline':'Offertedeadline'} · {date(row.deadlineAt)}</small>}</span>;
 }
-function GroupDeadline({rows,today}:{rows:QuotationRow[];today:string|null}) {
-  const row=rows.filter(row=>row.deadlineAt && (row.stage==='In opmaak'||row.stage==='Voltooid door calculator')).sort((a,b)=>a.deadlineAt!.localeCompare(b.deadlineAt!))[0];
-  return row?<Deadline row={row} today={today}/>:null;
+function GroupTiming({project,rows,today}:{project:QuotationRow['project'];rows:QuotationRow[];today:string|null}) {
+  const timing=projectQuotationTiming(project,rows,today);
+  return <div className="offer-timing"><span className="offer-age"><strong>{timing.ageLabel}</strong><small>{timing.startOrigin}{timing.startedAt?' · '+date(timing.startedAt):''}</small></span><span className={'offer-deadline offer-deadline-'+timing.countdown.tone}><strong>{timing.countdown.label}</strong>{timing.deadlineAt && <small>{timing.deadlineOrigin} · {date(timing.deadlineAt)}</small>}</span></div>;
 }
 export function QuotationContent({projects}: {projects: Parameters<typeof quotationData>[0]}) {
+  const {companyCode,companies}=useCompany();
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState('');
   const [today,setToday]=useState<string|null>(null);
   useEffect(()=>{
     const tick=()=>setToday(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Brussels'}));
@@ -81,8 +86,21 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
     {title: 'Offerteconversie', value: 'Niet beschikbaar', note: 'Verloren statussen vallen buiten deze selectie'},
     {title: 'Gem. SLA naar verzending', value: (view.estimatedSlaSamples?'≈ ':'') + days(view.averageSla), note: view.slaSamples + ' meetbare offertes · ' + view.estimatedSlaSamples + ' syncwaarnemingen'},
   ];
+  async function exportBoardReport() {
+    if(exporting)return;
+    setExporting(true);setExportError('');
+    const company=companyCode===ALL_COMPANIES?'Alle bedrijven':companies.find(item=>item.code===companyCode)?.name || [...new Set(view.groups.map(group=>group.project.companyName||group.project.companyCode).filter(Boolean))].join(', ') || 'Geen bedrijfsgegevens';
+    try {
+      const snapshot=buildSalesBoardReport({projects,company,year,month,status,generatedAt:new Date()});
+      const [{createSalesBoardPdf},{loadReportFonts}]=await Promise.all([import('../../../../lib/sales-board-pdf'),import('../../../../lib/operations-pdf')]);
+      const fonts=await loadReportFonts();
+      createSalesBoardPdf(snapshot,fonts).save(snapshot.filename);
+    } catch(error) {setExportError(error instanceof Error?error.message:'Het boardrapport kon niet worden gemaakt. Probeer opnieuw.');}
+    finally {setExporting(false);}
+  }
   return <div className="offer-dashboard">
-    <header className="offer-period-header"><div><p className="offer-eyebrow">OFFERTEPERFORMANCE</p><h2>{scope}</h2><p>Gebaseerd op Aangemaakt · huidige offertestatus · geïmporteerde Plenion-data</p></div><div className="offer-period-controls"><label>Jaar<select value={year} disabled={!years.length} onChange={event => {setYear(event.target.value); setPage(0);}}>{years.length ? years.map(value => <option key={value}>{value}</option>) : <option value="all">Niet beschikbaar</option>}</select></label><label>Maand<select value={month} disabled={!years.length} onChange={event => {setMonth(event.target.value); setPage(0);}}><option value="all">Volledig jaar</option>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></label><label className="offer-status-control">Status<select aria-label="Status" value={status} onChange={event => {setStatus(event.target.value as SalesStage | 'all'); setPage(0);}}><option value="all">Alle statussen</option>{salesStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}</select></label></div></header>
+    <header className="offer-period-header"><div><p className="offer-eyebrow">OFFERTEPERFORMANCE</p><h2>{scope}</h2><p>Gebaseerd op Aangemaakt · huidige offertestatus · geïmporteerde Plenion-data</p></div><div className="offer-period-controls"><label>Jaar<select value={year} disabled={!years.length} onChange={event => {setYear(event.target.value); setPage(0);}}>{years.length ? years.map(value => <option key={value}>{value}</option>) : <option value="all">Niet beschikbaar</option>}</select></label><label>Maand<select value={month} disabled={!years.length} onChange={event => {setMonth(event.target.value); setPage(0);}}><option value="all">Volledig jaar</option>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></label><label className="offer-status-control">Status<select aria-label="Status" value={status} onChange={event => {setStatus(event.target.value as SalesStage | 'all'); setPage(0);}}><option value="all">Alle statussen</option>{salesStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}</select></label><button type="button" className="offer-export" disabled={exporting || !data.projects.length} aria-busy={exporting} onClick={()=>void exportBoardReport()}>{exporting?'PDF maken…':'Executive PDF exporteren'}</button></div></header>
+    {exportError && <p className="offer-export-error" role="alert">{exportError}</p>}
     {!data.projects.length ? <p role="status">Geen geïmporteerde Plenion-projecten beschikbaar voor deze selectie.</p> : <>
       <section className="offer-metric-grid" aria-label={'Offertecijfers · ' + scope}>{metrics.map((metric, index) => <article className="sales-card offer-metric" key={metric.title}><MetricIcon kind={index}/><div><span>{metric.title}</span><strong className={metric.value === 'Niet beschikbaar' ? 'offer-unavailable' : ''}>{metric.value}</strong><small>{metric.note}</small></div></article>)}</section>
       {!view.rows.length && <p className="offer-empty" role="status">Geen actuele offertes met status 01, 02, 03, 05, 06 of 07 voor deze periode en status.</p>}
@@ -91,8 +109,8 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
         <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per status</h2><span>{scope}</span></div><OfferDonut counts={view.counts} total={view.rows.length}/><p className="offer-footnote">01 in opmaak · 02 voltooid door calculator · 03 verstuurd · 05/06/07 gewonnen</p></section>
       </div>
       <div className="offer-bottom-grid">
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes en deeloffertes</h2><span>{scope}</span></div><p className="offer-footnote">Open een projectgroep om de gekoppelde offertes en deeloffertes te bekijken. Elk document telt één keer. Een hoofdproject in offerteopmaak telt één keer mee zolang er geen actuele gekoppelde offerte is.</p>
-          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><GroupDeadline rows={group.rows} today={today}/><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in selectie / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><p>Offertewaarde in selectie: <strong>{money(group.totalValue)}</strong> · {group.pricedCount} van {group.rows.length} met bedrag · excl. btw</p><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails today={today} rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
+        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes en deeloffertes</h2><span>{scope}</span></div><p className="offer-footnote">Projecttiming omvat alle actuele onderdelen van de geselecteerde projectgroep. Open een groep om de gekoppelde offertes en deeloffertes te bekijken. Elk document telt één keer. Een hoofdproject in offerteopmaak telt één keer mee zolang er geen actuele gekoppelde offerte is.</p>
+          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><GroupTiming project={group.project} rows={group.allRows} today={today}/><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in selectie / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><p>Offertewaarde in selectie: <strong>{money(group.totalValue)}</strong> · {group.pricedCount} van {group.rows.length} met bedrag · excl. btw</p><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails today={today} rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
           {pages > 1 && <nav className="offer-pagination" aria-label="Projectgroepen"><button type="button" disabled={!safePage} onClick={() => setPage(safePage - 1)}>Vorige</button><span>Pagina {safePage + 1} van {pages}</span><button type="button" disabled={safePage + 1 >= pages} onClick={() => setPage(safePage + 1)}>Volgende</button></nav>}
         </section>
         <aside className="sales-card offer-sla"><div className="offer-panel-heading"><h2>SLA naar verzending</h2><span>{scope}</span></div><strong>{view.estimatedSlaSamples?'≈ ':''}{days(view.averageSla)}</strong><p>Aangemaakt → offerte verstuurd</p><div className="offer-sla-coverage">{view.slaSamples} van {view.rows.length} offertes meetbaar</div><p>Gemiddelde doorlooptijd in kalenderdagen, per offerte of deelofferte. Voor status 03 gebruiken we de statusdatum als verzenddatum.</p><p>Een bij sync vastgelegde verzending blijft ook bij latere statussen beschikbaar. Zonder Plenion-statusdatum gebruiken we de eerste sync die de overgang naar 03 ziet: die doorlooptijd is een benadering (≈). {view.estimatedSlaSamples} meetwaarden zijn op een syncwaarneming gebaseerd. Een eerste bronstand zonder verzenddatum bewijst geen verzendmoment. Er is geen SLA-norm ingesteld.</p></aside>

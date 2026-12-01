@@ -143,3 +143,25 @@ export function quotationDashboard(data: ReturnType<typeof quotationData>, year:
   const months = [...monthCounts.values()].sort((a, b) => b.month.localeCompare(a.month));
   return {rows, counts, ...values, groups: [...groups.values()].map(group => ({...group, ...quotationValues(group.rows), allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, estimatedSlaSamples: rows.filter(row=>row.slaDays!==null && row.slaBasis==='sync').length, months};
 }
+
+export function quotationAge(start:string|null,today:string|null,isOpen:boolean) {
+  const elapsed=start && today?Math.round((Date.parse(today)-Date.parse(start))/86400000):null;
+  const openDays=elapsed!==null && elapsed>=0?elapsed:null;
+  const ageLabel=!start?'Aanmaakdatum onbekend':!today?'Dagen open laden…':openDays===null?'Aanmaakdatum in de toekomst':openDays+(openDays===1?' dag':' dagen')+(isOpen?' open':' sinds aanmaak');
+  return {openDays,ageLabel};
+}
+export function projectQuotationTiming(project:Project,rows:QuotationRow[],today:string|null) {
+  const open=rows.filter(row=>row.stage==='In opmaak'||row.stage==='Voltooid door calculator');
+  const isOpen=open.length>0;
+  const projectStart=projectDate(project);
+  const oldest=(isOpen?open:rows).flatMap(row=>row.startedAt?[row.startedAt]:[]).sort()[0]??null;
+  const startedAt=projectStart??oldest;
+  const startOrigin=projectStart?'Project aangemaakt':isOpen?'Oudste open offerte':'Oudste offerte';
+  const projectDeadline=sourceDay(project.sourceDates?.deadline);
+  const firstDeadline=(isOpen?open:rows).flatMap(row=>row.deadlineAt?[row.deadlineAt]:[]).sort()[0]??null;
+  const deadlineAt=projectDeadline??firstDeadline;
+  const deadlineOrigin=projectDeadline?'Projectdeadline':firstDeadline?'Deeloffertedeadline':'Geen deadline ontvangen';
+  const stage:SalesStage=isOpen?'In opmaak':rows.some(row=>row.stage==='Verstuurd')?'Verstuurd':'Gewonnen';
+  const countdown=quotationCountdown(deadlineAt,stage,today);
+  return {...quotationAge(startedAt,today,isOpen),isOpen,openOffers:open.length,startedAt,startOrigin,deadlineAt,deadlineOrigin,countdown};
+}

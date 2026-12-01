@@ -89,3 +89,9 @@ test('deadline and structured source status history appear on each offer',()=>{
   assert.match(html,/Statusgeschiedenis \(1\)/);assert.match(html,/01 → 02/);
   assert.match(html,/Exacte wijzigingsdatum niet aangeleverd/);assert.match(html,/Gewijzigd tussen de bronstanden/);
 });
+
+test('executive PDF export is available only after successful data loading',()=>{
+  assert.match(render(),/Executive PDF exporteren/);
+  assert.doesNotMatch(render(true),/Executive PDF exporteren/);
+  assert.doesNotMatch(render(false,'Ophalen mislukt'),/Executive PDF exporteren/);
+});
