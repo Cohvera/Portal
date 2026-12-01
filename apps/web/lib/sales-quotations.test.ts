@@ -6,6 +6,63 @@ import type {Project, PlenionDocument} from './projects';
 const document: PlenionDocument = {sourceId:'12',number:'1809642',name:'Offerte',description:'',statusCode:'02',statusLabel:'02 - Offerte',documentType:'601',versionNumber:'1',revisionClosed:false,closed:false};
 const project: Project = {id:'root',name:'Projectmap',customer:'',owner:'',status:'Actief',statusColor:'',dueDate:null,tasks:[],externalSource:'PLENION',companyCode:'QHOME',sourceStatusLabel:'07 - In uitvoering',sourceDocuments:[document]};
 
+const draftProject: Project = {...project, id:'haaltert', companyCode:'WARCO',
+  name:'1980 · PTL_HAALTERT_Pontweg Lot 04', externalId:'1980', sourceRecordId:'19800',
+  sourceStatusCode:'01', sourceStatusLabel:'01 - Calculatie (Offerte Opmaak)',
+  sourceDescription:'PTL_HAALTERT_Pontweg Lot 04', sourceDates:{created_date:'2026-11-20'},
+  sourceExtraFields:{CalcPrijs:'100.20'}, sourceDocuments:[]};
+
+test('Haaltert and other draft folders count once with their own source date and amount', () => {
+  const second = {...draftProject,id:'other',externalId:'1979',sourceRecordId:'19790',sourceDocuments:null};
+  const data = quotationData([draftProject,second,{...draftProject,id:'duplicate'}]);
+  const view = quotationDashboard(data,'2026','11','In opmaak');
+  assert.equal(view.rows.length,2); assert.equal(view.groups.length,2);
+  assert.equal(view.counts['In opmaak'],2); assert.equal(view.months[0].total,2);
+  assert.equal(view.totalValue,200.40); assert.equal(view.averageValue,100.20);
+  assert.equal(view.slaSamples,0); assert.equal(view.rows[0].startedAt,'2026-11-20');
+  assert(view.rows.some(row=>row.document.number==='1980'));
+  assert.equal(quotationDashboard(data,'2026','12').rows.length,0);
+  assert.equal(quotationDashboard(data,'2025','11').rows.length,0);
+});
+
+test('any current eligible child replaces the draft folder before period and status filtering', () => {
+  for (const statusCode of ['01','02','03','05','06','07']) {
+    const data=quotationData([{...draftProject,sourceDocuments:[
+      {...document,statusCode,dates:{created_date:'2025-10-01'}},
+      {...document,statusCode,dates:{created_date:'2025-10-01'}},
+    ]}]);
+    assert.equal(data.quotations.length,1);
+    assert.equal(data.quotations[0].document.sourceId,document.sourceId);
+    assert.equal(quotationDashboard(data,'2026','11','In opmaak').rows.length,0);
+    assert.equal(quotationDashboard(data,'2025','10').rows.length,1);
+  }
+  const undated=quotationData([{...draftProject,sourceDocuments:[document]}]);
+  assert.equal(undated.undated,1); assert.equal(undated.quotations.length,1);
+  assert.equal(quotationDashboard(undated,'2026','11').rows.length,0);
+});
+
+test('historical and excluded children do not suppress a draft folder; other root phases stay excluded', () => {
+  const data=quotationData([{...draftProject,sourceDocuments:[
+    {...document,revisionClosed:true}, {...document,sourceId:'invoice',statusCode:'09'},
+    {...document,sourceId:'lost',statusCode:'04'},
+  ]}]);
+  assert.equal(data.quotations.length,1);
+  assert.equal(data.quotations[0].document.sourceId,draftProject.sourceRecordId);
+  for (const code of ['02','03','04','05','06','07','09'])
+    assert.equal(quotationData([{...draftProject,sourceStatusCode:code}]).quotations.length,0);
+  for (const externalSource of [null,'TEAMLEADER'])
+    assert.equal(quotationData([{...draftProject,externalSource}]).quotations.length,0);
+  assert.equal(quotationData([{...draftProject,sourceStatusCode:null}]).quotations.length,1);
+});
+
+test('draft folder IDs stay company scoped and missing dates and prices remain unknown', () => {
+  const data=quotationData([draftProject,{...draftProject,companyCode:'QHOME'},
+    {...draftProject,id:'undated',sourceRecordId:'undated',sourceDates:null,sourceExtraFields:null}]);
+  assert.equal(data.quotations.length,3); assert.equal(data.undated,1);
+  assert.equal(quotationDashboard(data,'2026','11').rows.length,2);
+  assert.equal(data.quotations.find(row=>row.document.sourceId==='undated')?.priceCents,null);
+});
+
 test('CalcPrijs parses exact decimal cents, including zero; missing or invalid values stay unknown', () => {
   for (const [raw, expected] of [['82208.30',8220830],['82208.300000',8220830],['32087,68',3208768],[' 0.00 ',0],['-12.5',-1250],['1',100]] as const)
     assert.equal(quotationPriceCents({...document,extraFields:{CalcPrijs:raw}}), expected);
