@@ -29,7 +29,7 @@ test('monthly statistics show creation month and corrected won phase; excluded s
     {...project.sourceDocuments![0],statusCode:'07',statusLabel:'07 - In uitvoering',dates:{created_date:'2026-11-30',document_date:'2026-12-01'}},
     {...project.sourceDocuments![0],sourceId:'lost',name:'Excluded lost record',statusCode:'04'},
   ]}]);
-  assert.match(html,/Jaar 2026/); assert.match(html,/2026-11: 1 offertes/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
+  assert.match(html,/Jaar 2026/); assert.match(html,/Geen offertes met een geldige Plenion-verzenddatum beschikbaar/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
   assert.doesNotMatch(html,/december 2026|Excluded lost record|Niet vastgesteld|geen gewonnen offerte/);
   assert.match(html,/startmoment van de offerte/);
 });
@@ -47,7 +47,7 @@ test('dashboard exposes period controls, expandable parts and measured SLA cover
   assert.match(html,/2 offertes \/ deeloffertes/);
   assert.match(html,/Leidingen/); assert.match(html,/Warmtepomp/);
   assert.match(html,/5 dagen/); assert.match(html,/1 van 2 offertes meetbaar/);
-  assert.match(html,/Aantal offertes per aanmaakmaand/);
+  assert.match(html,/Verstuurde offertes per maand/);
   assert.doesNotMatch(html,/NaN|Infinity|63,0%|5,26M/);
 });
 
@@ -63,7 +63,7 @@ test('draft folder without child offers appears in the dashboard and explains co
     sourceStatusLabel:'01 - Calculatie (Offerte Opmaak)',sourceDates:{created_date:'2026-11-20'},
     sourceDocuments:[]}]);
   assert.match(html,/PTL_HAALTERT_Pontweg Lot 04/);
-  assert.match(html,/2026-11: 1 offertes/);
+  assert.match(html,/Geen offertes met een geldige Plenion-verzenddatum beschikbaar/);
   assert.match(html,/20\/11\/2026/);
   assert.match(html,/1 offerte</);
   assert.match(html,/zolang er geen actuele gekoppelde offerte is/);
@@ -94,4 +94,25 @@ test('executive PDF export is available only after successful data loading',()=>
   assert.match(render(),/Executive PDF exporteren/);
   assert.doesNotMatch(render(true),/Executive PDF exporteren/);
   assert.doesNotMatch(render(false,'Ophalen mislukt'),/Executive PDF exporteren/);
+});
+
+
+test('combination chart renders purple bars, green line, dual axes, accessible month tooltips and missing amounts',async()=>{
+  const {default:MonthlyQuotationChart,monthlyTooltip}=await import('../app/hubs/performance/sales/MonthlyQuotationChart');
+  const {quotationData}=await import('./sales-quotations');
+  const {monthlyQuotationData}=await import('./sales-monthly-quotations');
+  const base=project.sourceDocuments![0];
+  const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:[
+    {...base,sourceId:'a',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-01-03'},extraFields:{CalcPrijs:'120.20'}},
+    {...base,sourceId:'b',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-02-03'}},
+    {...base,sourceId:'c',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-03-03'},extraFields:{CalcPrijs:'0'}},
+  ]}]).quotations;
+  const html=renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows}));
+  assert.match(html,/Jaar verzending/); assert.match(html,/Aantal verstuurde offertes/);
+  assert.match(html,/EUR excl. btw/); assert.match(html,/stroke="#54b954"/); assert.match(html,/stop-color="#6838ef"/);
+  assert.equal((html.match(/role="button"/g)||[]).length,12);
+  assert.match(html,/tabindex="0"/); assert.match(html,/februari 2026.*1 verstuurde offertes.*Niet beschikbaar.*1 bedragen ontbreken/);
+  assert.match(html,/<path d=" M[^"]* M/); // Missing February breaks the line.
+  assert.match(monthlyTooltip(monthlyQuotationData(rows,'2026').months[0]),/120,20/);
+  assert.doesNotMatch(html,/NaN|Infinity/);
 });
