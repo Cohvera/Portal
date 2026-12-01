@@ -8,7 +8,7 @@
     "start": "next start -p 3000",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "pnpm --filter @cohvera/api exec tsx --tsconfig ../../apps/web/tsconfig.test.json --test ../../apps/web/lib/*.test.ts"
   },
   "dependencies": {
     "@cohvera/auth": "workspace:*",
