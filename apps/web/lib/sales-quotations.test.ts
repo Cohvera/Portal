@@ -105,3 +105,26 @@ test('period-scoped totals, charts, part groups and SLA share the creation-date 
   assert.equal(quotationDashboard(data,'2026','12').rows.length,0);
   assert.equal(data.undated,1);
 });
+
+test('status selection consistently filters totals, monthly chart, groups and SLA with year/month', () => {
+  const data=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:[
+    {...document,sourceId:'draft',statusCode:'01',dates:{created_date:'2026-11-01'}},
+    {...document,sourceId:'calculator',statusCode:'02',dates:{created_date:'2026-11-01'}},
+    {...document,sourceId:'sent',statusCode:'03',dates:{created_date:'2026-11-01',status_date:'2026-11-06'}},
+    ...['05','06','07'].map(code=>({...document,sourceId:code,statusCode:code,dates:{created_date:'2026-11-02'}})),
+    {...document,sourceId:'october',statusCode:'03',dates:{created_date:'2026-10-01',status_date:'2026-10-31'}},
+    {...document,sourceId:'prior-year',statusCode:'03',dates:{created_date:'2025-11-01',status_date:'2025-11-30'}},
+  ]}]);
+  for(const [stage,expected] of [['In opmaak',1],['Voltooid door calculator',1],['Verstuurd',1],['Gewonnen',3]] as const) {
+    const view=quotationDashboard(data,'2026','11',stage);
+    assert.equal(view.rows.length,expected); assert.equal(view.counts[stage],expected);
+    assert.equal(Object.values(view.counts).reduce((sum,n)=>sum+n,0),expected);
+    assert.equal(view.months.length,1); assert.equal(view.months[0].month,'2026-11'); assert.equal(view.months[0].total,expected);
+    assert.equal(view.groups[0].rows.length,expected); assert.equal(view.groups[0].allRows.length,8);
+    assert.equal(view.averageSla,stage==='Verstuurd'?5:null);
+    assert.equal(view.slaSamples,stage==='Verstuurd'?1:0);
+  }
+  assert.equal(quotationDashboard(data,'2026','11','all').rows.length,6);
+  assert.equal(quotationDashboard(data,'2026','all','Verstuurd').rows.length,2);
+  assert.equal(quotationDashboard(data,'2026','12','Gewonnen').rows.length,0);
+});

@@ -59,8 +59,8 @@ export function quotationSla(project: Project, document: PlenionDocument) {
 }
 export type QuotationRow = ReturnType<typeof quotationData>['quotations'][number];
 export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0});
-export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string) {
-  const rows = data.quotations.filter(row => row.startedAt && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
+export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string, status: SalesStage | 'all' = 'all') {
+  const rows = data.quotations.filter(row => row.startedAt && (status === 'all' || row.stage === status) && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
   const counts = emptyStageCounts();
   const groups = new Map<string, {key: string; project: Project; rows: QuotationRow[]}>();
   for (const row of rows) {
@@ -71,6 +71,12 @@ export function quotationDashboard(data: ReturnType<typeof quotationData>, year:
   }
   const samples = rows.flatMap(row => row.slaDays === null ? [] : [row.slaDays]);
   const averageSla = samples.length ? samples.reduce((sum, days) => sum + days, 0) / samples.length : null;
-  const months = data.months.filter(bucket => (year === 'all' || bucket.month.slice(0, 4) === year) && (month === 'all' || bucket.month.slice(5, 7) === month));
+  const monthCounts = new Map<string, {month: string; total: number; counts: Record<SalesStage, number>}>();
+  for (const row of rows) {
+    const key = row.startedAt!.slice(0, 7);
+    const bucket = monthCounts.get(key) ?? {month: key, total: 0, counts: emptyStageCounts()};
+    bucket.total++; bucket.counts[row.stage]++; monthCounts.set(key, bucket);
+  }
+  const months = [...monthCounts.values()].sort((a, b) => b.month.localeCompare(a.month));
   return {rows, counts, groups: [...groups.values()].map(group => ({...group, allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, months};
 }
