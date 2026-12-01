@@ -36,10 +36,27 @@ export function quotationValues(rows: {priceCents: number | null}[]) {
   const totalValue = values.length && Number.isSafeInteger(sum) ? sum / 100 : null;
   return {totalValue, averageValue: totalValue === null ? null : Math.round(sum / values.length) / 100, pricedCount: values.length};
 }
+function quotationDocuments(project: Project): PlenionDocument[] {
+  const documents = (project.sourceDocuments ?? []).filter(document =>
+    !document.revisionClosed && !!document.sourceId && isQuotation(document));
+  // Choose the source before applying period/status filters: an existing offer
+  // outside the selected period must still prevent counting its folder again.
+  if (documents.length || salesStage(project.sourceStatusCode, project.sourceStatusLabel ?? '') !== 'In opmaak' || !project.sourceRecordId)
+    return documents;
+  return [{
+    sourceId: project.sourceRecordId, number: project.externalId ?? '',
+    name: project.name, description: project.sourceDescription ?? '',
+    statusCode: project.sourceStatusCode ?? '', statusLabel: project.sourceStatusLabel ?? '',
+    documentType: project.sourceExtraFields?.BSRTCD ?? '',
+    versionNumber: project.sourceExtraFields?.VersieNr ?? '',
+    revisionClosed: false, closed: project.sourceIsClosed === true,
+    dates: project.sourceDates ?? undefined, extraFields: project.sourceExtraFields ?? undefined,
+  }];
+}
 export function quotationData(projects: Project[]) {
   const roots = projects.filter(project => project.externalSource === 'PLENION');
   const seen = new Set<string>();
-  const quotations = roots.flatMap(project => (project.sourceDocuments ?? []).flatMap(document => {
+  const quotations = roots.flatMap(project => quotationDocuments(project).flatMap(document => {
     const stage = salesStage(document.statusCode, document.statusLabel);
     if (document.revisionClosed || !document.sourceId || stage === null) return [];
     const key = JSON.stringify([project.companyCode, document.sourceId]);
