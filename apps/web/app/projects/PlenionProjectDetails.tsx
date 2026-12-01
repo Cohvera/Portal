@@ -1,3 +1,4 @@
+import {SourceStatusHistory} from './SourceStatusHistory';
 import {SourceDates} from "./SourceDates";
 import type { Project } from "../../lib/projects";
 
@@ -30,13 +31,13 @@ export function PlenionProjectDetails({ project }: { project: Project }) {
         <strong>{document.number} · {document.name?.trim() || document.description?.trim() || "Naam niet ontvangen"}</strong>
         {document.name?.trim() && document.description?.trim() && document.description.trim() !== document.name.trim() && <span className="projects-customer">{document.description}</span>}
         <p>{document.statusLabel || "Status onbekend"} · Soort {document.documentType || "onbekend"} · Versie {document.versionNumber || "onbekend"}{document.revisionClosed ? " · Historische versie" : ""}{document.closed ? " · Administratief afgesloten (Uit WIP aan)" : " · Niet administratief afgesloten (Uit WIP uit)"}</p>
-        <SourceDates dates={document.dates} /><ExtraFields values={document.extraFields}/>
+        <SourceStatusHistory events={project.sourceStatusEvents} recordId={document.sourceId}/><SourceDates dates={document.dates} /><ExtraFields values={document.extraFields}/>
       </li>)}</ul>
     </details>}
     <details className="projects-plenion-details">
       <summary>Gegevens uit Plenion<span className="projects-visually-hidden"> voor {project.name}</span></summary>
       <p>De laatst opgeslagen brongegevens in Cohvera. Dit is geen rechtstreekse live-opvraag bij Plenion.</p>
-      <SourceDates dates={project.sourceDates} /><ExtraFields values={project.sourceExtraFields}/>
+      <SourceStatusHistory events={project.sourceStatusEvents} recordId={project.sourceRecordId}/><SourceDates dates={project.sourceDates} /><ExtraFields values={project.sourceExtraFields}/>
       <dl>
         {fields.map(([label, key, value]) => (
           <div key={key}><dt>{label} <code>{key}</code></dt><dd>{value}</dd></div>

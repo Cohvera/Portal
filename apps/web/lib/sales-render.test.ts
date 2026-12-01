@@ -82,3 +82,10 @@ test('overview renders calculation price, total, average and partial coverage',(
   assert.match(html,/2 van 3 offertes met bedrag/); assert.match(html,/excl\. btw/);
   assert.doesNotMatch(html,/Offertebedragen niet aangeleverd/);
 });
+
+test('deadline and structured source status history appear on each offer',()=>{
+  const html=render(false,'',[{...project,sourceDates:{deadline:'2026-12-04'},sourceStatusEvents:[{sourceRecordId:'q',recordNumber:'Q1',kind:'transition',fromStatusCode:'01',fromStatusLabel:'01',statusCode:'02',statusLabel:'Calculator voltooid',sourceChangedAt:null,previousObservedAt:'2026-12-01T10:00:00Z',observedAt:'2026-12-01T11:00:00Z'}],sourceDocuments:[{...project.sourceDocuments![0],dates:{created_date:'2026-11-30'}}]}]);
+  assert.match(html,/Projectdeadline/);assert.match(html,/04\/12\/2026/);
+  assert.match(html,/Statusgeschiedenis \(1\)/);assert.match(html,/01 → 02/);
+  assert.match(html,/Exacte wijzigingsdatum niet aangeleverd/);assert.match(html,/Gewijzigd tussen de bronstanden/);
+});
