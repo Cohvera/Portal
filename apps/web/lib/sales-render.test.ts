@@ -50,3 +50,9 @@ test('dashboard exposes period controls, expandable parts and measured SLA cover
   assert.match(html,/Aantal offertes per aanmaakmaand/);
   assert.doesNotMatch(html,/NaN|Infinity|63,0%|5,26M/);
 });
+
+test('status dropdown offers all phases and defaults to all statuses',()=>{
+  const html=render();
+  assert.match(html,/<select aria-label="Status"><option value="all" selected="">Alle statussen/);
+  for(const label of ['In opmaak','Voltooid door calculator','Verstuurd','Gewonnen']) assert(html.includes('value="'+label+'"'));
+});

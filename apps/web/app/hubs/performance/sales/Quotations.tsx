@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {useState} from 'react';
 import {useCompany} from '../../../PortalShell';
 import {useProjects} from '../../../../lib/projects';
-import {quotationData, quotationDashboard, type QuotationRow} from '../../../../lib/sales-quotations';
+import {quotationData, quotationDashboard, salesStages, type SalesStage, type QuotationRow} from '../../../../lib/sales-quotations';
 import {OfferBars, OfferDonut, monthNames, stageColors} from './QuotationCharts';
 import {formatProjectDate} from '../../../../lib/project-overview';
 
@@ -37,7 +37,7 @@ function OfferDetails({rows, selectedKeys}: {rows: QuotationRow[]; selectedKeys?
     <p>{row.project.companyName || row.project.companyCode} · {row.project.name}</p>
     {row.document.description && row.document.description !== row.document.name && <p>{row.document.description}</p>}
     <dl><div><dt>Aangemaakt</dt><dd>{date(row.startedAt)}</dd></div><div><dt>Verstuurd</dt><dd>{date(row.sentAt)}</dd></div><div><dt>SLA · kalenderdagen</dt><dd>{days(row.slaDays)}</dd></div><div><dt>Waarde</dt><dd>Niet beschikbaar</dd></div></dl>
-    {selectedKeys && !selectedKeys.has(row.key) && <p className="offer-outside">Buiten geselecteerde periode · niet meegeteld in de cijfers</p>}
+    {selectedKeys && !selectedKeys.has(row.key) && <p className="offer-outside">Buiten geselecteerde periode of status · niet meegeteld in de cijfers</p>}
     <small>Bronstatus: {row.document.statusLabel || row.document.statusCode} · Versie {row.document.versionNumber || 'onbekend'}</small>
   </li>)}</ul>;
 }
@@ -46,11 +46,13 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
   const years = [...new Set(data.quotations.flatMap(row => row.startedAt ? [row.startedAt.slice(0, 4)] : []))].sort().reverse();
   const [chosenYear, setYear] = useState('');
   const [month, setMonth] = useState('all');
+  const [status, setStatus] = useState<SalesStage | 'all'>('all');
   const [page, setPage] = useState(0);
   const year = years.includes(chosenYear) ? chosenYear : years[0] ?? 'all';
   const period = year === 'all' ? 'Geen gedateerde offertes' : month === 'all' ? 'Jaar ' + year : monthNames[Number(month) - 1] + ' ' + year;
-  const view = quotationDashboard(data, year, month);
-  const unknown = data.quotations.filter(row => !row.startedAt);
+  const scope = period + (status === 'all' ? '' : ' · ' + status);
+  const view = quotationDashboard(data, year, month, status);
+  const unknown = data.quotations.filter(row => !row.startedAt && (status === 'all' || row.stage === status));
   const selectedMonths = month === 'all' ? Array.from({length: 12}, (_, index) => String(index + 1).padStart(2, '0')) : [month];
   const bars = selectedMonths.map(number => ({month: year + '-' + number, total: view.months.find(bucket => bucket.month === year + '-' + number)?.total ?? 0}));
   const pageSize = 12, pages = Math.ceil(view.groups.length / pageSize), safePage = Math.min(page, Math.max(0, pages - 1));
@@ -62,22 +64,22 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
     {title: 'Gem. SLA naar verzending', value: days(view.averageSla), note: view.slaSamples + ' meetbare offertes · kalenderdagen'},
   ];
   return <div className="offer-dashboard">
-    <header className="offer-period-header"><div><p className="offer-eyebrow">OFFERTEPERFORMANCE</p><h2>{period}</h2><p>Gebaseerd op Aangemaakt · huidige offertestatus · geïmporteerde Plenion-data</p></div><div className="offer-period-controls"><label>Jaar<select value={year} disabled={!years.length} onChange={event => {setYear(event.target.value); setPage(0);}}>{years.length ? years.map(value => <option key={value}>{value}</option>) : <option value="all">Niet beschikbaar</option>}</select></label><label>Maand<select value={month} disabled={!years.length} onChange={event => {setMonth(event.target.value); setPage(0);}}><option value="all">Volledig jaar</option>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></label></div></header>
+    <header className="offer-period-header"><div><p className="offer-eyebrow">OFFERTEPERFORMANCE</p><h2>{scope}</h2><p>Gebaseerd op Aangemaakt · huidige offertestatus · geïmporteerde Plenion-data</p></div><div className="offer-period-controls"><label>Jaar<select value={year} disabled={!years.length} onChange={event => {setYear(event.target.value); setPage(0);}}>{years.length ? years.map(value => <option key={value}>{value}</option>) : <option value="all">Niet beschikbaar</option>}</select></label><label>Maand<select value={month} disabled={!years.length} onChange={event => {setMonth(event.target.value); setPage(0);}}><option value="all">Volledig jaar</option>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></label><label className="offer-status-control">Status<select aria-label="Status" value={status} onChange={event => {setStatus(event.target.value as SalesStage | 'all'); setPage(0);}}><option value="all">Alle statussen</option>{salesStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}</select></label></div></header>
     {!data.projects.length ? <p role="status">Geen geïmporteerde Plenion-projecten beschikbaar voor deze selectie.</p> : <>
-      <section className="offer-metric-grid" aria-label={'Offertecijfers · ' + period}>{metrics.map((metric, index) => <article className="sales-card offer-metric" key={metric.title}><MetricIcon kind={index}/><div><span>{metric.title}</span><strong className={metric.value === 'Niet beschikbaar' ? 'offer-unavailable' : ''}>{metric.value}</strong><small>{metric.note}</small></div></article>)}</section>
-      {!view.rows.length && <p className="offer-empty" role="status">Geen actuele offertes met status 01, 02, 03, 05, 06 of 07 in deze periode.</p>}
+      <section className="offer-metric-grid" aria-label={'Offertecijfers · ' + scope}>{metrics.map((metric, index) => <article className="sales-card offer-metric" key={metric.title}><MetricIcon kind={index}/><div><span>{metric.title}</span><strong className={metric.value === 'Niet beschikbaar' ? 'offer-unavailable' : ''}>{metric.value}</strong><small>{metric.note}</small></div></article>)}</section>
+      {!view.rows.length && <p className="offer-empty" role="status">Geen actuele offertes met status 01, 02, 03, 05, 06 of 07 voor deze periode en status.</p>}
       <div className="offer-chart-grid">
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per maand</h2><span>{period}</span></div><p className="offer-chart-key"><span className="offer-dot"/>Aantal offertes / deeloffertes</p>{year !== 'all' ? <OfferBars values={bars} period={period}/> : <p>Geen offertes met een geldige aanmaakdatum beschikbaar voor de maandstatistieken.</p>}<p className="offer-footnote">Waarde niet beschikbaar · aantallen op basis van aanmaakmaand</p></section>
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per status</h2><span>{period}</span></div><OfferDonut counts={view.counts} total={view.rows.length}/><p className="offer-footnote">01 in opmaak · 02 voltooid door calculator · 03 verstuurd · 05/06/07 gewonnen</p></section>
+        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per maand</h2><span>{scope}</span></div><p className="offer-chart-key"><span className="offer-dot"/>Aantal offertes / deeloffertes</p>{year !== 'all' ? <OfferBars values={bars} period={scope}/> : <p>Geen offertes met een geldige aanmaakdatum beschikbaar voor de maandstatistieken.</p>}<p className="offer-footnote">Waarde niet beschikbaar · aantallen op basis van aanmaakmaand</p></section>
+        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per status</h2><span>{scope}</span></div><OfferDonut counts={view.counts} total={view.rows.length}/><p className="offer-footnote">01 in opmaak · 02 voltooid door calculator · 03 verstuurd · 05/06/07 gewonnen</p></section>
       </div>
       <div className="offer-bottom-grid">
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes en deeloffertes</h2><span>{period}</span></div><p className="offer-footnote">Open een projectgroep om de gekoppelde offertes en deeloffertes te bekijken. Elk document telt één keer; de projectmap telt niet mee.</p>
-          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in periode / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
+        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes en deeloffertes</h2><span>{scope}</span></div><p className="offer-footnote">Open een projectgroep om de gekoppelde offertes en deeloffertes te bekijken. Elk document telt één keer; de projectmap telt niet mee.</p>
+          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in selectie / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
           {pages > 1 && <nav className="offer-pagination" aria-label="Projectgroepen"><button type="button" disabled={!safePage} onClick={() => setPage(safePage - 1)}>Vorige</button><span>Pagina {safePage + 1} van {pages}</span><button type="button" disabled={safePage + 1 >= pages} onClick={() => setPage(safePage + 1)}>Volgende</button></nav>}
         </section>
-        <aside className="sales-card offer-sla"><div className="offer-panel-heading"><h2>SLA naar verzending</h2><span>{period}</span></div><strong>{days(view.averageSla)}</strong><p>Aangemaakt → offerte verstuurd</p><div className="offer-sla-coverage">{view.slaSamples} van {view.rows.length} offertes meetbaar</div><p>Gemiddelde doorlooptijd in kalenderdagen, per offerte of deelofferte. Voor status 03 gebruiken we de statusdatum als verzenddatum.</p><p>Bij een latere status is de oorspronkelijke verzenddatum niet bewaard. Die offertes tellen niet mee in het SLA-gemiddelde. Er is geen SLA-norm ingesteld.</p></aside>
+        <aside className="sales-card offer-sla"><div className="offer-panel-heading"><h2>SLA naar verzending</h2><span>{scope}</span></div><strong>{days(view.averageSla)}</strong><p>Aangemaakt → offerte verstuurd</p><div className="offer-sla-coverage">{view.slaSamples} van {view.rows.length} offertes meetbaar</div><p>Gemiddelde doorlooptijd in kalenderdagen, per offerte of deelofferte. Voor status 03 gebruiken we de statusdatum als verzenddatum.</p><p>Bij een latere status is de oorspronkelijke verzenddatum niet bewaard. Die offertes tellen niet mee in het SLA-gemiddelde. Er is geen SLA-norm ingesteld.</p></aside>
       </div>
-      {unknown.length > 0 && <details className="sales-card offer-undated"><summary>{unknown.length} offertes zonder geldige datum ‘Aangemaakt’</summary><p>Deze offertes vallen buiten de geselecteerde maand en het jaar en tellen niet mee in de bovenstaande cijfers.</p><OfferDetails rows={unknown}/></details>}
+      {unknown.length > 0 && <details className="sales-card offer-undated"><summary>{unknown.length} offertes zonder geldige datum ‘Aangemaakt’</summary><p>Deze offertes voldoen aan de gekozen status, maar vallen buiten de geselecteerde maand en het jaar en tellen niet mee in de bovenstaande cijfers.</p><OfferDetails rows={unknown}/></details>}
       <p className="offer-footnote">Alleen de huidige importselectie en toegankelijke bedrijven. Aangemaakt is het startmoment van de offerte. Huidige statussen, geen historische maandultimo-stand. Bedragen en vergelijkingen verschijnen zodra betrouwbare bronwaarden beschikbaar zijn.</p>
     </>}
   </div>;
