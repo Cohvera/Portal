@@ -1,10 +1,39 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {quotationData, salesStage, quotationSla, quotationDashboard} from './sales-quotations';
+import {quotationData, salesStage, quotationSla, quotationDashboard, quotationPriceCents} from './sales-quotations';
 import {supportsAllCompanies, isPerformanceSalesRoute} from './company-routes';
 import type {Project, PlenionDocument} from './projects';
 const document: PlenionDocument = {sourceId:'12',number:'1809642',name:'Offerte',description:'',statusCode:'02',statusLabel:'02 - Offerte',documentType:'601',versionNumber:'1',revisionClosed:false,closed:false};
 const project: Project = {id:'root',name:'Projectmap',customer:'',owner:'',status:'Actief',statusColor:'',dueDate:null,tasks:[],externalSource:'PLENION',companyCode:'QHOME',sourceStatusLabel:'07 - In uitvoering',sourceDocuments:[document]};
+
+test('CalcPrijs parses exact decimal cents, including zero; missing or invalid values stay unknown', () => {
+  for (const [raw, expected] of [['82208.30',8220830],['82208.300000',8220830],['32087,68',3208768],[' 0.00 ',0],['-12.5',-1250],['1',100]] as const)
+    assert.equal(quotationPriceCents({...document,extraFields:{CalcPrijs:raw}}), expected);
+  for (const raw of [null,'',' ','NaN','Infinity','12abc','82.208,30','1.234','9007199254740992'])
+    assert.equal(quotationPriceCents({...document,extraFields:{CalcPrijs:raw}}), null);
+  assert.equal(quotationPriceCents(document),null);
+});
+
+test('prices follow period/status/company scope, omit old revisions and duplicates, and count zero', () => {
+  const offer = (id: string, price: string | null, statusCode = '03', created_date = '2026-11-01') =>
+    ({...document,sourceId:id,statusCode,dates:{created_date},extraFields:{CalcPrijs:price}});
+  const source = {...project,sourceExtraFields:{CalcPrijs:'999999'},sourceDocuments:[
+    offer('a','82208.30'),offer('b','32087.68'),offer('zero','0'),offer('unknown',null),offer('invalid','bad'),
+    offer('won','50','07'),offer('oct','999','03','2026-10-01'),offer('undated','999','03',''),
+    {...offer('old','999'),revisionClosed:true},offer('invoice','999','09'),
+  ]};
+  const data = quotationData([source,{...source,id:'duplicate-parent'}]);
+  const view = quotationDashboard(data,'2026','11','Verstuurd');
+  assert.equal(view.totalValue,114295.98); assert.equal(view.pricedCount,3);
+  assert.equal(view.averageValue,38098.66); assert.equal(view.rows.length,5);
+  assert.equal(view.groups[0].totalValue,view.totalValue);
+  assert.equal(quotationDashboard(data,'2026','11').totalValue,114345.98);
+  assert.equal(quotationDashboard(data,'2026','10').totalValue,999);
+  assert.equal(quotationDashboard(data,'2026','12').totalValue,null);
+  assert.equal(quotationDashboard(data,'2026','12').averageValue,null);
+  const companies=quotationData([source,{...project,companyCode:'WARCO',sourceDocuments:[offer('a','1')]}]);
+  assert.equal(quotationDashboard(companies,'2026','11','Verstuurd').totalValue,114296.98);
+});
 
 test('only Performance and Sales routes extend the existing all-company boundaries', () => {
   for (const route of ['/hubs/performance','/hubs/performance/sales','/hubs/performance/sales/quotations']) {

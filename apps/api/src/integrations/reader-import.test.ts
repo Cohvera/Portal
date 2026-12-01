@@ -190,10 +190,10 @@ test("NUL normalization cannot silently merge duplicate source IDs",()=>{
 
 test("extra columns remain source data for roots and documents, including null and NUL values",()=>{
  const root={...row,parent_source_id:"0",is_project_map:"1",extra_fields:{A_PC:"8500",MEMO:"a\u0000b"}};
- const child={...row,source_id:"13",number:"2",parent_source_id:"12",is_project_map:"0",extra_fields:{MEMO:null}};
+ const child={...row,source_id:"13",number:"2",parent_source_id:"12",is_project_map:"0",extra_fields:{MEMO:null,CalcPrijs:"82208.30"}};
  const result=parseReaderImport("WARCO",{...batch(),schema_version:3,count:2,projects:[root,child]});
  assert.deepEqual(result.projects[0].extraFields,{A_PC:"8500",MEMO:"ab"});
- assert.deepEqual(result.projects[0].documents[0].extraFields,{MEMO:null});
+ assert.deepEqual(result.projects[0].documents[0].extraFields,{CalcPrijs:"82208.30",MEMO:null});
  assert.throws(()=>parseReaderImport("WARCO",{...batch(),schema_version:3,projects:[{...root,extra_fields:{password:"secret"}}]}));
 });
 

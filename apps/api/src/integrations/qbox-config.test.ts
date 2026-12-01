@@ -7,6 +7,8 @@ test('only explicit catalog fields can be selected',()=>{
  assert.equal(new Set(extraColumns.map(c=>c.source)).size,extraColumns.length);
  for(const value of [['PASS_IDRIJKSREG'],['IDProj; DROP TABLE PROJ'],['MEMO','MEMO'],['*'],[null]])assert.throws(()=>selectedColumns(value));
  assert.deepEqual(selectedColumns(['MEMO','A_PC']),['A_PC','MEMO']);
+ assert.deepEqual(selectedColumns(['CalcPrijs']),['CalcPrijs']);
+ assert.deepEqual(extraFields({CalcPrijs:' 82208.30\u0000 '}),{CalcPrijs:'82208.30'});
  assert.deepEqual(extraFields({MEMO:' a\u0000b ',A_PC:null}),{A_PC:null,MEMO:'ab'});
  assert.throws(()=>extraFields({MEMO:'a'.repeat(16001)}));
  assert.throws(()=>extraFields({password:'secret'}));
