@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {supportsAllCompanies, isPerformanceSalesRoute} from "../lib/company-routes";
 import {ALL_COMPANIES} from "../lib/project-companies";
 import { coefHubs } from "../lib/coef";
 type Company = { id: string; code: string; name: string };
@@ -138,7 +139,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     if (code !== ALL_COMPANIES && !identity.companies.some(c => c.code === code)) return;
     setCompanyCode(code);
     localStorage.setItem("cohvera.companyCode", code);
-    if(code === ALL_COMPANIES){if(pathname !== "/projects" && pathname !== "/hubs/operations")router.push("/projects");return;}
+    if(code === ALL_COMPANIES){if(!supportsAllCompanies(pathname))router.push("/projects");return;}
     void fetch(`/api/companies/${encodeURIComponent(code)}/select`, {method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
   };
   const links = [
@@ -161,7 +162,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   ];
   const required = pathname.startsWith("/tools/inspections")
     ? "inspections.read"
-    : pathname.startsWith("/projects")
+    : (pathname.startsWith("/projects") || isPerformanceSalesRoute(pathname))
       ? "projects.read"
       : pathname.startsWith("/tasks")
         ? "tasks.read"
@@ -259,7 +260,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <div className="portal-content">
-          {companyCode === ALL_COMPANIES && !["/projects", "/hubs/operations"].includes(pathname) && !pathname.startsWith("/admin/") ? <main className="main"><h1>Selecteer een bedrijf</h1><p>Alle bedrijven is beschikbaar bij Projecten en Operations Hub. Kies voor dit onderdeel een afzonderlijk bedrijf.</p><Link href="/projects">Alle projecten bekijken</Link></main> : denied ? (
+          {companyCode === ALL_COMPANIES && !supportsAllCompanies(pathname) && !pathname.startsWith("/admin/") ? <main className="main"><h1>Selecteer een bedrijf</h1><p>Alle bedrijven is beschikbaar bij Projecten, Operations Hub en Performance Hub (Sales). Kies voor dit onderdeel een afzonderlijk bedrijf.</p><Link href="/projects">Alle projecten bekijken</Link></main> : denied ? (
             <main className="main">
               <h1>Geen toegang</h1>
               <p>Je rol geeft geen toegang tot dit onderdeel.</p>

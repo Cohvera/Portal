@@ -44,6 +44,8 @@ jobs:
         run: pnpm typecheck
       - name: Test
         run: pnpm test
+      - name: Sales and company scope regressions
+        run: pnpm test:sales
       - name: Build
         run: pnpm build
       - name: Build deployment containers
