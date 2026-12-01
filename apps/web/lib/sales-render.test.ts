@@ -57,6 +57,19 @@ test('status dropdown offers all phases and defaults to all statuses',()=>{
   for(const label of ['In opmaak','Voltooid door calculator','Verstuurd','Gewonnen']) assert(html.includes('value="'+label+'"'));
 });
 
+test('draft folder without child offers appears in the dashboard and explains counting',()=>{
+  const html=render(false,'',[{...project,name:'1980 · PTL_HAALTERT_Pontweg Lot 04',
+    externalId:'1980',sourceRecordId:'19800',sourceStatusCode:'01',
+    sourceStatusLabel:'01 - Calculatie (Offerte Opmaak)',sourceDates:{created_date:'2026-11-20'},
+    sourceDocuments:[]}]);
+  assert.match(html,/PTL_HAALTERT_Pontweg Lot 04/);
+  assert.match(html,/2026-11: 1 offertes/);
+  assert.match(html,/20\/11\/2026/);
+  assert.match(html,/1 offerte</);
+  assert.match(html,/zolang er geen actuele gekoppelde offerte is/);
+  assert.doesNotMatch(html,/de projectmap telt niet mee|projectmappen tellen niet mee/);
+});
+
 test('overview renders calculation price, total, average and partial coverage',()=>{
   const base=project.sourceDocuments![0];
   const html=render(false,'',[{...project,sourceDocuments:[
