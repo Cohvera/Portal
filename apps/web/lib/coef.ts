@@ -82,7 +82,7 @@ export const coefHubs: HubDefinition[] = [
     tagline: "Sturen op feiten in plaats van op gevoel.",
     purpose: "Bundelt commerciële, operationele en financiële KPI's in één managementbeeld met drill-down per business unit.",
     cards: [
-      { title: "Sales", description: "Pipeline, offertes, conversie en snelheid van opvolging.", status: "planned" },
+      { title: "Sales", description: "Pipeline, offertes, conversie en snelheid van opvolging. Demo.", status: "active", href: "/hubs/performance/sales" },
       { title: "Operations", description: "Bezetting, rendement, projectmarge en doorlooptijd.", status: "planned" },
       { title: "Finance", description: "Cash, marge, omzet, EBITDA en werkkapitaal.", status: "planned" },
       { title: "Data quality", description: "Betrouwbaarheid en volledigheid van brondata.", status: "attention" }
