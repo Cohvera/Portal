@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --test",
+    "test": "tsx --test src/*.test.ts src/**/*.test.ts",
     "test:inspections": "tsx --test src/inspections/*.test.ts",
     "test:auth": "tsx --test src/auth/*.test.ts",
     "test:strategy": "tsx --test src/strategy.test.ts",

@@ -28,6 +28,7 @@ export function QuotationState({projects, loading, error, retry}: {projects: Par
 }
 const days = (value: number | null) => value === null ? 'Niet beschikbaar' : value.toLocaleString('nl-BE', {maximumFractionDigits: 1}) + ' dagen';
 const date = (value: string | null) => value ? formatProjectDate(value) : 'Niet beschikbaar';
+const money = (value: number | null) => value === null ? 'Niet beschikbaar' : value.toLocaleString('nl-BE', {style: 'currency', currency: 'EUR'});
 function MetricIcon({kind}: {kind: number}) {
   return <span className="offer-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="5" y="3" width="14" height="18" rx="3"/>{kind === 4 ? <><circle cx="12" cy="12" r="5"/><path d="M12 9v3l2 1"/></> : <><path d="M8 8h8M8 12h8M8 16h5"/>{kind === 3 && <path d="m14 16 2 2 4-5"/>}</>}</svg></span>;
 }
@@ -36,7 +37,7 @@ function OfferDetails({rows, selectedKeys}: {rows: QuotationRow[]; selectedKeys?
     <div className="offer-part-title"><strong>{row.document.number} · {row.document.name || row.document.description || 'Naam niet ontvangen'}</strong><span className="offer-badge" style={{borderColor: stageColors[row.stage], color: stageColors[row.stage]}}>{row.stage}</span></div>
     <p>{row.project.companyName || row.project.companyCode} · {row.project.name}</p>
     {row.document.description && row.document.description !== row.document.name && <p>{row.document.description}</p>}
-    <dl><div><dt>Aangemaakt</dt><dd>{date(row.startedAt)}</dd></div><div><dt>Verstuurd</dt><dd>{date(row.sentAt)}</dd></div><div><dt>SLA · kalenderdagen</dt><dd>{days(row.slaDays)}</dd></div><div><dt>Waarde</dt><dd>Niet beschikbaar</dd></div></dl>
+    <dl><div><dt>Aangemaakt</dt><dd>{date(row.startedAt)}</dd></div><div><dt>Verstuurd</dt><dd>{date(row.sentAt)}</dd></div><div><dt>SLA · kalenderdagen</dt><dd>{days(row.slaDays)}</dd></div><div><dt>Prijs calculatie project</dt><dd>{money(row.priceCents === null ? null : row.priceCents / 100)}</dd></div></dl>
     {selectedKeys && !selectedKeys.has(row.key) && <p className="offer-outside">Buiten geselecteerde periode of status · niet meegeteld in de cijfers</p>}
     <small>Bronstatus: {row.document.statusLabel || row.document.statusCode} · Versie {row.document.versionNumber || 'onbekend'}</small>
   </li>)}</ul>;
@@ -52,14 +53,15 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
   const period = year === 'all' ? 'Geen gedateerde offertes' : month === 'all' ? 'Jaar ' + year : monthNames[Number(month) - 1] + ' ' + year;
   const scope = period + (status === 'all' ? '' : ' · ' + status);
   const view = quotationDashboard(data, year, month, status);
+  const priceCoverage = `${view.pricedCount} van ${view.rows.length} offertes met bedrag · excl. btw`;
   const unknown = data.quotations.filter(row => !row.startedAt && (status === 'all' || row.stage === status));
   const selectedMonths = month === 'all' ? Array.from({length: 12}, (_, index) => String(index + 1).padStart(2, '0')) : [month];
   const bars = selectedMonths.map(number => ({month: year + '-' + number, total: view.months.find(bucket => bucket.month === year + '-' + number)?.total ?? 0}));
   const pageSize = 12, pages = Math.ceil(view.groups.length / pageSize), safePage = Math.min(page, Math.max(0, pages - 1));
   const metrics = [
-    {title: 'Offertewaarde (totaal)', value: 'Niet beschikbaar', note: 'Offertebedragen niet aangeleverd'},
+    {title: 'Offertewaarde (totaal)', value: money(view.totalValue), note: priceCoverage},
     {title: '# offertes / deeloffertes', value: view.rows.length.toLocaleString('nl-BE'), note: view.groups.length + ' projectgroepen'},
-    {title: 'Gem. offertewaarde', value: 'Niet beschikbaar', note: 'Offertebedragen niet aangeleverd'},
+    {title: 'Gem. offertewaarde', value: money(view.averageValue), note: priceCoverage},
     {title: 'Offerteconversie', value: 'Niet beschikbaar', note: 'Verloren statussen vallen buiten deze selectie'},
     {title: 'Gem. SLA naar verzending', value: days(view.averageSla), note: view.slaSamples + ' meetbare offertes · kalenderdagen'},
   ];
@@ -69,18 +71,18 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
       <section className="offer-metric-grid" aria-label={'Offertecijfers · ' + scope}>{metrics.map((metric, index) => <article className="sales-card offer-metric" key={metric.title}><MetricIcon kind={index}/><div><span>{metric.title}</span><strong className={metric.value === 'Niet beschikbaar' ? 'offer-unavailable' : ''}>{metric.value}</strong><small>{metric.note}</small></div></article>)}</section>
       {!view.rows.length && <p className="offer-empty" role="status">Geen actuele offertes met status 01, 02, 03, 05, 06 of 07 voor deze periode en status.</p>}
       <div className="offer-chart-grid">
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per maand</h2><span>{scope}</span></div><p className="offer-chart-key"><span className="offer-dot"/>Aantal offertes / deeloffertes</p>{year !== 'all' ? <OfferBars values={bars} period={scope}/> : <p>Geen offertes met een geldige aanmaakdatum beschikbaar voor de maandstatistieken.</p>}<p className="offer-footnote">Waarde niet beschikbaar · aantallen op basis van aanmaakmaand</p></section>
+        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per maand</h2><span>{scope}</span></div><p className="offer-chart-key"><span className="offer-dot"/>Aantal offertes / deeloffertes</p>{year !== 'all' ? <OfferBars values={bars} period={scope}/> : <p>Geen offertes met een geldige aanmaakdatum beschikbaar voor de maandstatistieken.</p>}<p className="offer-footnote">Aantallen op basis van aanmaakmaand · bedragen hierboven excl. btw</p></section>
         <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per status</h2><span>{scope}</span></div><OfferDonut counts={view.counts} total={view.rows.length}/><p className="offer-footnote">01 in opmaak · 02 voltooid door calculator · 03 verstuurd · 05/06/07 gewonnen</p></section>
       </div>
       <div className="offer-bottom-grid">
         <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes en deeloffertes</h2><span>{scope}</span></div><p className="offer-footnote">Open een projectgroep om de gekoppelde offertes en deeloffertes te bekijken. Elk document telt één keer; de projectmap telt niet mee.</p>
-          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in selectie / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
+          <div className="offer-group-list">{view.groups.slice(safePage * pageSize, (safePage + 1) * pageSize).map(group => <details className="offer-group" key={group.key}><summary><span><strong>{group.project.name}</strong><small>{group.project.companyName || group.project.companyCode} · {group.project.customer || 'Klant niet ontvangen'}</small></span><span className="offer-group-count">{group.rows.length} {group.rows.length === 1 ? 'offerte' : 'offertes / deeloffertes'}{group.allRows.length > group.rows.length && <small>{group.rows.length} in selectie / {group.allRows.length} totaal</small>}</span></summary><div className="offer-group-body"><p>Offertewaarde in selectie: <strong>{money(group.totalValue)}</strong> · {group.pricedCount} van {group.rows.length} met bedrag · excl. btw</p><Link href={'/projects/' + encodeURIComponent(group.project.id)}>Project openen →</Link><OfferDetails rows={group.allRows} selectedKeys={new Set(group.rows.map(row => row.key))}/></div></details>)}</div>
           {pages > 1 && <nav className="offer-pagination" aria-label="Projectgroepen"><button type="button" disabled={!safePage} onClick={() => setPage(safePage - 1)}>Vorige</button><span>Pagina {safePage + 1} van {pages}</span><button type="button" disabled={safePage + 1 >= pages} onClick={() => setPage(safePage + 1)}>Volgende</button></nav>}
         </section>
         <aside className="sales-card offer-sla"><div className="offer-panel-heading"><h2>SLA naar verzending</h2><span>{scope}</span></div><strong>{days(view.averageSla)}</strong><p>Aangemaakt → offerte verstuurd</p><div className="offer-sla-coverage">{view.slaSamples} van {view.rows.length} offertes meetbaar</div><p>Gemiddelde doorlooptijd in kalenderdagen, per offerte of deelofferte. Voor status 03 gebruiken we de statusdatum als verzenddatum.</p><p>Bij een latere status is de oorspronkelijke verzenddatum niet bewaard. Die offertes tellen niet mee in het SLA-gemiddelde. Er is geen SLA-norm ingesteld.</p></aside>
       </div>
       {unknown.length > 0 && <details className="sales-card offer-undated"><summary>{unknown.length} offertes zonder geldige datum ‘Aangemaakt’</summary><p>Deze offertes voldoen aan de gekozen status, maar vallen buiten de geselecteerde maand en het jaar en tellen niet mee in de bovenstaande cijfers.</p><OfferDetails rows={unknown}/></details>}
-      <p className="offer-footnote">Alleen de huidige importselectie en toegankelijke bedrijven. Aangemaakt is het startmoment van de offerte. Huidige statussen, geen historische maandultimo-stand. Bedragen en vergelijkingen verschijnen zodra betrouwbare bronwaarden beschikbaar zijn.</p>
+      <p className="offer-footnote">Alleen de huidige importselectie en toegankelijke bedrijven. Aangemaakt is het startmoment van de offerte. Huidige statussen, geen historische maandultimo-stand. Prijs calculatie project uit Plenion, exclusief btw. Totaal en gemiddelde gebruiken alleen ontvangen geldige bedragen binnen de gekozen periode en status; ontbrekende bedragen tellen niet als nul. Oude afgesloten versies en projectmappen tellen niet mee.</p>
     </>}
   </div>;
 }

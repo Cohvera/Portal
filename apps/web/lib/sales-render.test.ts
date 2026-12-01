@@ -56,3 +56,16 @@ test('status dropdown offers all phases and defaults to all statuses',()=>{
   assert.match(html,/<select aria-label="Status"><option value="all" selected="">Alle statussen/);
   for(const label of ['In opmaak','Voltooid door calculator','Verstuurd','Gewonnen']) assert(html.includes('value="'+label+'"'));
 });
+
+test('overview renders calculation price, total, average and partial coverage',()=>{
+  const base=project.sourceDocuments![0];
+  const html=render(false,'',[{...project,sourceDocuments:[
+    {...base,sourceId:'one',extraFields:{CalcPrijs:'100.20'},dates:{created_date:'2026-11-01'}},
+    {...base,sourceId:'two',extraFields:{CalcPrijs:'0'},dates:{created_date:'2026-11-01'}},
+    {...base,sourceId:'missing',dates:{created_date:'2026-11-01'}},
+  ]}]);
+  assert.match(html,/Prijs calculatie project/);
+  assert.match(html,/100,20/); assert.match(html,/50,10/); assert.match(html,/0,00/);
+  assert.match(html,/2 van 3 offertes met bedrag/); assert.match(html,/excl\. btw/);
+  assert.doesNotMatch(html,/Offertebedragen niet aangeleverd/);
+});

@@ -21,6 +21,21 @@ export function salesStage(code?: string | null, label = ''): SalesStage | null 
 export function isQuotation(document: PlenionDocument) {
   return salesStage(document.statusCode, document.statusLabel) !== null;
 }
+// ODBC exports an ungrouped decimal string. Keep money in integer cents and
+// reject malformed values instead of turning missing data into a zero price.
+export function quotationPriceCents(document: PlenionDocument): number | null {
+  const raw = document.extraFields?.CalcPrijs?.trim();
+  if (!raw || !/^-?\d+(?:[.,]\d{1,2}0*)?$/.test(raw)) return null;
+  const [whole, fraction = ''] = raw.replace(',', '.').replace(/^-/, '').split('.');
+  const cents = (Number(whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, '0'))) * (raw.startsWith('-') ? -1 : 1);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+export function quotationValues(rows: {priceCents: number | null}[]) {
+  const values = rows.flatMap(row => row.priceCents === null ? [] : [row.priceCents]);
+  const sum = values.reduce((total, cents) => total + cents, 0);
+  const totalValue = values.length && Number.isSafeInteger(sum) ? sum / 100 : null;
+  return {totalValue, averageValue: totalValue === null ? null : Math.round(sum / values.length) / 100, pricedCount: values.length};
+}
 export function quotationData(projects: Project[]) {
   const roots = projects.filter(project => project.externalSource === 'PLENION');
   const seen = new Set<string>();
@@ -34,7 +49,7 @@ export function quotationData(projects: Project[]) {
     // its parent's date, document date, status date or Portal import timestamp.
     const startedAt = projectDate({...project, sourceDates: document.dates});
     const {sentAt, slaDays} = quotationSla(project, document);
-    return [{key, project, document, stage, startedAt, sentAt, slaDays}];
+    return [{key, project, document, stage, startedAt, sentAt, slaDays, priceCents: quotationPriceCents(document)}];
   })).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.key.localeCompare(b.key));
   const months = new Map<string, {month: string; total: number; counts: Record<SalesStage, number>}>();
   let undated = 0;
@@ -61,6 +76,7 @@ export type QuotationRow = ReturnType<typeof quotationData>['quotations'][number
 export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0});
 export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string, status: SalesStage | 'all' = 'all') {
   const rows = data.quotations.filter(row => row.startedAt && (status === 'all' || row.stage === status) && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
+  const values = quotationValues(rows);
   const counts = emptyStageCounts();
   const groups = new Map<string, {key: string; project: Project; rows: QuotationRow[]}>();
   for (const row of rows) {
@@ -78,5 +94,5 @@ export function quotationDashboard(data: ReturnType<typeof quotationData>, year:
     bucket.total++; bucket.counts[row.stage]++; monthCounts.set(key, bucket);
   }
   const months = [...monthCounts.values()].sort((a, b) => b.month.localeCompare(a.month));
-  return {rows, counts, groups: [...groups.values()].map(group => ({...group, allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, months};
+  return {rows, counts, ...values, groups: [...groups.values()].map(group => ({...group, ...quotationValues(group.rows), allRows: data.quotations.filter(row => JSON.stringify([row.project.companyCode, row.project.id]) === group.key)})), averageSla, slaSamples: samples.length, months};
 }
