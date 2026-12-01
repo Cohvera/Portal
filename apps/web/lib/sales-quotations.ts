@@ -1,35 +1,47 @@
 import type {Project, PlenionDocument} from './projects';
+import {projectDate} from './project-overview';
 
-export type SalesStage = 'In opmaak' | 'Klaar voor verzending' | 'Verstuurd' | 'Verloren' | 'Order' | 'Offerte / calculatie' | 'Niet vastgesteld';
-// IDs are source-specific references, not a global status dictionary. Require the
-// imported label to corroborate their meaning. Project and document codes differ
-// (see project-changes.ts); in particular 07/14 are not universal won/lost IDs.
-export function salesStage(label: string, id?: string | null): SalesStage {
-  const text = label.toLocaleLowerCase('nl-BE');
-  if (/offerte.*opmaak/.test(text)) return 'In opmaak';
-  if (/offerte.*voltooid/.test(text)) return 'Klaar voor verzending';
-  if (/offerte.*verstuurd/.test(text)) return 'Verstuurd';
-  if (/verloren/.test(text)) return 'Verloren';
-  if (/\border\b/.test(text)) return 'Order';
-  if (/offerte|calculatie/.test(text)) return 'Offerte / calculatie';
-  // 31699, 31705, 31698, 31704, 51482 without source labels prove no phase.
-  return 'Niet vastgesteld';
+export const salesStages = ['In opmaak', 'Voltooid door calculator', 'Verstuurd', 'Gewonnen'] as const;
+export type SalesStage = typeof salesStages[number];
+const stageByCode: Record<string, SalesStage> = {
+  '01': 'In opmaak',
+  '02': 'Voltooid door calculator',
+  '03': 'Verstuurd',
+  '05': 'Gewonnen',
+  '06': 'Gewonnen',
+  '07': 'Gewonnen',
+};
+// Sales business definition: only these six source codes participate. A numeric
+// prefix in the original label is used only when the separate code is missing.
+// Internal status IDs and free-text/document-type guesses never override a code.
+export function salesStage(code?: string | null, label = ''): SalesStage | null {
+  const value = code?.trim() || /^\s*(\d{1,2})(?:\s*[-–—]|\s|$)/.exec(label)?.[1] || '';
+  return /^\d{1,2}$/.test(value) ? stageByCode[value.padStart(2, '0')] ?? null : null;
 }
 export function isQuotation(document: PlenionDocument) {
-  // Current helper semantics establish document code 02 as an offer. Numeric
-  // documentType values (e.g. 601) alone do not establish its business meaning.
-  return !/factuur|invoice/.test(document.statusLabel.toLowerCase()) &&
-    (/offerte|calculatie/.test(document.statusLabel.toLowerCase()) || document.statusCode.trim().padStart(2, '0') === '02' || /^(offerte|quotation|quote)$/i.test(document.documentType.trim()));
+  return salesStage(document.statusCode, document.statusLabel) !== null;
 }
 export function quotationData(projects: Project[]) {
   const roots = projects.filter(project => project.externalSource === 'PLENION');
   const seen = new Set<string>();
-  const documents = roots.flatMap(project => (project.sourceDocuments ?? []).flatMap(document => {
-    if (document.revisionClosed || !document.sourceId) return [];
+  const quotations = roots.flatMap(project => (project.sourceDocuments ?? []).flatMap(document => {
+    const stage = salesStage(document.statusCode, document.statusLabel);
+    if (document.revisionClosed || !document.sourceId || stage === null) return [];
     const key = JSON.stringify([project.companyCode, document.sourceId]);
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{key, project, document, quotation: isQuotation(document), stage: salesStage(document.statusLabel, document.statusId)}];
-  }));
-  return {projects: roots, documents, quotations: documents.filter(row => row.quotation)};
+    // Aangemaakt is the offer's start date and month trigger. Never substitute
+    // its parent's date, document date, status date or Portal import timestamp.
+    const startedAt = projectDate({...project, sourceDates: document.dates});
+    return [{key, project, document, stage, startedAt}];
+  })).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.key.localeCompare(b.key));
+  const months = new Map<string, {month: string; total: number; counts: Record<SalesStage, number>}>();
+  let undated = 0;
+  for (const row of quotations) {
+    if (!row.startedAt) { undated++; continue; }
+    const month = row.startedAt.slice(0, 7);
+    const bucket = months.get(month) ?? {month, total: 0, counts: {'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0}};
+    bucket.total++; bucket.counts[row.stage]++; months.set(month, bucket);
+  }
+  return {projects: roots, quotations, months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)), undated};
 }

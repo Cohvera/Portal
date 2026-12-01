@@ -8,18 +8,28 @@ const project: Project={id:'p',companyCode:'WARCO',companyName:'Warco',externalS
 const render=(loading=false,error='',projects=[project])=>renderToStaticMarkup(createElement(QuotationState,{projects,loading,error,retry:()=>{}}));
 test('loading and error hide stale data and totals; error provides retry',()=>{
   assert.match(render(true),/role="status"/);
-  assert.doesNotMatch(render(true),/Testdocument|Herkenbare offertedocumenten/);
+  assert.doesNotMatch(render(true),/Testdocument|Offertes per fase/);
   assert.match(render(false,'Warco: geen toegang'),/role="alert"/);
   assert.match(render(false,'Warco: geen toegang'),/Opnieuw proberen/);
-  assert.doesNotMatch(render(false,'failure'),/Testdocument|Herkenbare offertedocumenten/);
+  assert.doesNotMatch(render(false,'failure'),/Testdocument|Offertes per fase/);
 });
 test('empty scope and missing documents have explicit empty states',()=>{
   assert.match(render(false,'',[]),/Geen geïmporteerde Plenion-projecten/);
-  assert.match(render(false,'',[{...project,sourceDocuments:[]}]),/Geen actuele gekoppelde documenten/);
+  assert.match(render(false,'',[{...project,sourceDocuments:[]}]),/Geen actuele offertes met status/);
 });
 test('real records show company and original status, missing values never use Portal timestamps',()=>{
   const html=render();
   assert.match(html,/Warco/); assert.match(html,/Testdocument/); assert.match(html,/02 - Offerte/);
   assert.match(html,/Niet beschikbaar/); assert.doesNotMatch(html,/01\/01\/2026|526k|63%|9,4 dagen/);
-  assert.match(render(false,'',[{...project,sourceDocuments:[{...project.sourceDocuments![0],dates:{document_date:'2026-11-30'}}]}]),/30\/11\/2026/);
+  assert.match(render(false,'',[{...project,sourceDocuments:[{...project.sourceDocuments![0],dates:{created_date:'2026-11-30',document_date:'2026-12-01'}}]}]),/30\/11\/2026/);
+});
+
+test('monthly statistics show creation month and corrected won phase; excluded statuses stay hidden',()=>{
+  const html=render(false,'',[{...project,sourceDocuments:[
+    {...project.sourceDocuments![0],statusCode:'07',statusLabel:'07 - In uitvoering',dates:{created_date:'2026-11-30',document_date:'2026-12-01'}},
+    {...project.sourceDocuments![0],sourceId:'lost',name:'Excluded lost record',statusCode:'04'},
+  ]}]);
+  assert.match(html,/november 2026/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
+  assert.doesNotMatch(html,/december 2026|Excluded lost record|Niet vastgesteld|geen gewonnen offerte/);
+  assert.match(html,/startmoment van de offerte/);
 });
