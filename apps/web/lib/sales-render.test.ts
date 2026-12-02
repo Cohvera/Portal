@@ -29,8 +29,8 @@ test('monthly statistics show creation month and corrected won phase; excluded s
     {...project.sourceDocuments![0],statusCode:'07',statusLabel:'07 - In uitvoering',dates:{created_date:'2026-11-30',document_date:'2026-12-01'}},
     {...project.sourceDocuments![0],sourceId:'lost',name:'Excluded lost record',statusCode:'04'},
   ]}]);
-  assert.match(html,/Jaar 2026/); assert.match(html,/Geen offertes met een geldige Plenion-verzenddatum beschikbaar/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
-  assert.doesNotMatch(html,/december 2026|Excluded lost record|Niet vastgesteld|geen gewonnen offerte/);
+  assert.match(html,/Jaar 2026/); assert.match(html,/Offertes per aanmaakmaand/); assert.match(html,/Gewonnen/); assert.match(html,/30\/11\/2026/);
+  assert.doesNotMatch(html,/Excluded lost record|Niet vastgesteld|geen gewonnen offerte/);
   assert.match(html,/startmoment van de offerte/);
 });
 
@@ -47,7 +47,7 @@ test('dashboard exposes period controls, expandable parts and measured SLA cover
   assert.match(html,/2 offertes \/ deeloffertes/);
   assert.match(html,/Leidingen/); assert.match(html,/Warmtepomp/);
   assert.match(html,/5 dagen/); assert.match(html,/1 van 2 offertes meetbaar/);
-  assert.match(html,/Verstuurde offertes per maand/);
+  assert.match(html,/Offertes per aanmaakmaand/);
   assert.doesNotMatch(html,/NaN|Infinity|63,0%|5,26M/);
 });
 
@@ -63,7 +63,7 @@ test('draft folder without child offers appears in the dashboard and explains co
     sourceStatusLabel:'01 - Calculatie (Offerte Opmaak)',sourceDates:{created_date:'2026-11-20'},
     sourceDocuments:[]}]);
   assert.match(html,/PTL_HAALTERT_Pontweg Lot 04/);
-  assert.match(html,/Geen offertes met een geldige Plenion-verzenddatum beschikbaar/);
+  assert.match(html,/Offertes per aanmaakmaand/);
   assert.match(html,/20\/11\/2026/);
   assert.match(html,/1 offerte</);
   assert.match(html,/zolang er geen actuele gekoppelde offerte is/);
@@ -103,15 +103,15 @@ test('combination chart renders purple bars, green line, dual axes, accessible m
   const {monthlyQuotationData}=await import('./sales-monthly-quotations');
   const base=project.sourceDocuments![0];
   const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:[
-    {...base,sourceId:'a',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-01-03'},extraFields:{CalcPrijs:'120.20'}},
-    {...base,sourceId:'b',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-02-03'}},
-    {...base,sourceId:'c',statusCode:'03',dates:{created_date:'2025-12-01',status_date:'2026-03-03'},extraFields:{CalcPrijs:'0'}},
+    {...base,sourceId:'a',statusCode:'03',dates:{created_date:'2026-01-01',status_date:'2026-01-03'},extraFields:{CalcPrijs:'120.20'}},
+    {...base,sourceId:'b',statusCode:'03',dates:{created_date:'2026-02-01',status_date:'2026-02-03'}},
+    {...base,sourceId:'c',statusCode:'03',dates:{created_date:'2026-03-01',status_date:'2026-03-03'},extraFields:{CalcPrijs:'0'}},
   ]}]).quotations;
-  const html=renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows}));
-  assert.match(html,/Jaar verzending/); assert.match(html,/Aantal verstuurde offertes/);
+  const html=renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows,year:'2026'}));
+  assert.match(html,/Jaar 2026/); assert.match(html,/Aantal offertes \/ deeloffertes/);assert.doesNotMatch(html,/Jaar verzending/);
   assert.match(html,/EUR excl. btw/); assert.match(html,/stroke="#54b954"/); assert.match(html,/stop-color="#6838ef"/);
   assert.equal((html.match(/role="button"/g)||[]).length,12);
-  assert.match(html,/tabindex="0"/); assert.match(html,/februari 2026.*1 verstuurde offertes.*Niet beschikbaar.*1 bedragen ontbreken/);
+  assert.match(html,/tabindex="0"/); assert.match(html,/februari 2026.*1 offertes \/ deeloffertes.*Niet beschikbaar.*1 bedragen ontbreken/);
   assert.match(html,/<path data-series="value" d=" M[^"]* M/); // Missing February breaks the line.
   assert.match(monthlyTooltip(monthlyQuotationData(rows,'2026').months[0]),/120,20/);
   assert.doesNotMatch(html,/NaN|Infinity/);
@@ -123,8 +123,8 @@ test('shared combination chart keeps purple counts independent of zero, missing 
   const {quotationData}=await import('./sales-quotations');
   const renderPrice=(price:string|undefined)=>{
     const base=project.sourceDocuments![0];
-    const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:Array.from({length:9},(_,index)=>({...base,sourceId:String(index),statusCode:'03',dates:{created_date:'2026-01-01',status_date:'2026-10-03'},extraFields:{CalcPrijs:price??null}}))}]).quotations;
-    return renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows}));
+    const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:Array.from({length:9},(_,index)=>({...base,sourceId:String(index),statusCode:'03',dates:{created_date:'2026-10-01',status_date:'2026-10-03'},extraFields:{CalcPrijs:price??null}}))}]).quotations;
+    return renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows,year:'2026'}));
   };
   const bars=(html:string)=>html.match(/<rect data-series="count"[^>]+/g)!.map(tag=>tag.replace(/fill="[^"]*"/g,''));
   const zero=renderPrice('0');
@@ -135,7 +135,43 @@ test('shared combination chart keeps purple counts independent of zero, missing 
   assert(points.length>0); assert(points.every(y=>bottoms.every(bottom=>y===bottom)));
   assert(zero.indexOf('data-series="value"')>zero.lastIndexOf('data-series="count"'));
   assert.equal((zero.match(/<line /g)||[]).length,5); // One set of gridlines.
-  assert.match(zero,/oktober 2026.*9 verstuurde offertes.*0,00/);
-  assert.match(renderPrice(undefined),/oktober 2026.*9 verstuurde offertes.*Niet beschikbaar.*9 bedragen ontbreken/);
+  assert.match(zero,/oktober 2026.*9 offertes \/ deeloffertes.*0,00/);
+  assert.match(renderPrice(undefined),/oktober 2026.*9 offertes \/ deeloffertes.*Niet beschikbaar.*9 bedragen ontbreken/);
   assert.match(zero,/Eén grafiekvlak/);
+});
+
+
+test('dashboard chart shares the creation year and has no independent 2023 sending selector',()=>{
+  const base=project.sourceDocuments![0];
+  const html=render(false,'',[{...project,sourceSeenAt:'2026-12-02',sourceDocuments:[
+    {...base,sourceId:'current',statusCode:'02',dates:{created_date:'2026-12-01'},extraFields:{CalcPrijs:'18677.08'}},
+    {...base,sourceId:'old',statusCode:'03',dates:{created_date:'2023-10-01',status_date:'2023-10-02'}},
+  ]}]);
+  assert.match(html,/Jaar aanmaak<select/);assert.doesNotMatch(html,/Jaar verzending/);
+  assert.match(html,/Offertes per aanmaakmaand · 2026/);
+  assert.match(html,/december 2026.*1 offertes \/ deeloffertes.*18.677,08/);
+  assert.doesNotMatch(html,/oktober 2023 ·/);
+  assert.equal((html.match(/<select/g)||[]).length,3);
+});
+
+test('deadline is explicit per offer, inherits only a received project date and flags missing source values',()=>{
+  const base=project.sourceDocuments![0];
+  const html=render(false,'',[{...project,sourceDates:{created_date:'2026-11-20',deadline:'2026-12-04'},sourceDocuments:[
+    {...base,sourceId:'own',dates:{created_date:'2026-11-20',deadline:'2026-12-03'}},
+    {...base,sourceId:'inherited',dates:{created_date:'2026-11-20'}},
+  ]}]);
+  assert.match(html,/<dt>Offertedeadline<\/dt><dd>03\/12\/2026/);
+  assert.match(html,/<dt>Offertedeadline \(project\)<\/dt><dd>04\/12\/2026/);
+  const missing=render(false,'',[{...project,sourceDocuments:[{...base,dates:{created_date:'2026-11-20'}}]}]);
+  assert.match(missing,/Deadline niet ontvangen/);assert.match(missing,/Bronwaarde ontbreekt in de laatste import/);
+});
+
+test('Q-box settings expose creation date and deadline as fixed fields without changing the saved extra selection',async()=>{
+  const {ColumnSettings}=await import('../app/tools/middleware/qbox/ColumnSettings');
+  const data:import('./qbox-monitor').Monitor={configuration:{commandPollAt:null,syncRequestId:null,syncAcknowledgedId:null,syncRequestedAt:null,projectFilter:null,availableStatuses:[],revision:1,appliedRevision:1,selectedColumns:[],schemaColumns:['DatCre','Deadline','CalcPrijs'],schemaReportedAt:'2026-12-02',readerVersion:'3.12'},state:'healthy',lastContactAt:null,lastImport:null,events:[],expectedIntervalMinutes:15,columns:[{source:'DatCre',field:'created_date'},{source:'Deadline',field:'deadline'}],extraColumns:[{source:'CalcPrijs',label:'Prijs calculatie project',group:'Offertes'}],columnSelectionEnabled:true,exportSchemaVersion:3};
+  const html=renderToStaticMarkup(createElement(ColumnSettings,{data,companyCode:'WARCO',canManage:true,onSaved:()=>{}}));
+  assert.match(html,/Aanmaakdatum <code>DatCre/);assert.match(html,/Deadline <code>Deadline/);
+  assert.equal((html.match(/disabled="" readOnly="" checked=""/g)||[]).length,2);
+  assert.match(html,/geen extra selectie nodig/);assert.match(html,/0 extra velden gekozen/);
+  assert.match(html,/Geen openstaande wijzigingen/);
 });

@@ -225,7 +225,7 @@ test('offerte deadlines count calendar days and inherit an explicitly labelled p
   assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-04').label,'Vandaag indienen');
   assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-05').label,'1 dag te laat');
   for(const stage of ['Verstuurd','Gewonnen'] as const)assert.equal(quotationCountdown('2026-12-04',stage,'2026-12-05').tone,'done');
-  assert.equal(quotationCountdown(null,'In opmaak','2026-12-01').label,'Geen offertedeadline');
+  assert.equal(quotationCountdown(null,'In opmaak','2026-12-01').label,'Deadline niet ontvangen');
 });
 test('recorded source sending date survives 03 to won without using the later status date',()=>{
   const root={...project,sourceSeenAt:'2026-12-01',sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'02',fromStatusLabel:'02',statusCode:'03',statusLabel:'03 - Verstuurd',sourceChangedAt:'2026-11-25',previousObservedAt:'2026-11-24T10:00:00Z',observedAt:'2026-11-26T10:00:00Z'}]};
@@ -243,41 +243,41 @@ test('a rejected or stale source date in recorded history is not reused as an ex
 });
 
 
-test('monthly sent cohorts use source sending month, preserve won history and never duplicate folders or companies', async()=>{
+test('monthly creation cohorts ignore sending month and never duplicate folders or companies', async()=>{
   const {monthlyQuotationData}=await import('./sales-monthly-quotations');
   const sent={...document,statusCode:'03',dates:{created_date:'2025-12-20',status_date:'2026-01-03'},extraFields:{CalcPrijs:'100.20'}};
   const root={...project,sourceSeenAt:'2026-12-01',sourceRecordId:'folder',sourceStatusCode:'01',sourceDates:{created_date:'2026-01-01'},sourceDocuments:[sent,sent,{...sent,sourceId:'old',revisionClosed:true}]};
   const won={...root,companyCode:'WARCO',sourceDocuments:[{...sent,statusCode:'05',dates:{created_date:'2025-12-20',status_date:'2026-04-01'}}],sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'02',fromStatusLabel:'02',statusCode:'03',statusLabel:'03',sourceChangedAt:'2026-01-05',previousObservedAt:'2026-01-01T10:00:00Z',observedAt:'2026-01-06T10:00:00Z'}]};
   const rows=quotationData([root,{...root,id:'duplicate'},won]).quotations;
-  const view=monthlyQuotationData(rows,'2026');
-  assert.deepEqual(view.years,['2026']); assert.equal(view.months.length,12);
-  assert.equal(view.months[0].total,2); assert.equal(view.months[0].completeValue,200.40);
+  const view=monthlyQuotationData(rows,'2025');
+  assert.deepEqual(view.years,['2025']); assert.equal(view.months.length,12);
+  assert.equal(view.months[11].total,2); assert.equal(view.months[11].completeValue,200.40);
   assert.equal(view.months[3].total,0); assert.equal(view.months[3].completeValue,0);
-  assert.equal(monthlyQuotationData(rows,'2025').months[11].total,0);
-  assert.equal(monthlyQuotationData(quotationData([root]).quotations,'2026').months[0].total,1);
+  assert(monthlyQuotationData(rows,'2026').months.every(month=>month.total===0));
+  assert.equal(monthlyQuotationData(quotationData([root]).quotations,'2025').months[11].total,1);
 });
 
 test('monthly amounts distinguish partial, unavailable, zero, negative and invalid source prices', async()=>{
   const {monthlyQuotationData}=await import('./sales-monthly-quotations');
   const sources=[['known','100.20','01'],['missing','','01'],['invalid','oops','02'],['zero','0','03'],['negative','-12.50','04']];
-  const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:sources.map(([sourceId,price,month])=>({...document,sourceId,statusCode:'03',extraFields:{CalcPrijs:price},dates:{created_date:'2025-12-01',status_date:'2026-'+month+'-02'}}))}]).quotations;
+  const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:sources.map(([sourceId,price,month])=>({...document,sourceId,statusCode:'03',extraFields:{CalcPrijs:price},dates:{created_date:'2026-'+month+'-02',status_date:'2026-11-30'}}))}]).quotations;
   const months=monthlyQuotationData(rows,'2026').months;
   assert.equal(months[0].total,2); assert.equal(months[0].totalValue,100.20); assert.equal(months[0].averageValue,100.20); assert.equal(months[0].completeValue,null); assert.equal(months[0].missingCount,1);
   assert.equal(months[1].totalValue,null); assert.equal(months[1].completeValue,null);
   assert.equal(months[2].completeValue,0); assert.equal(months[3].completeValue,-12.5);
 });
 
-test('monthly chart excludes sync estimates and invalid or unknown sending dates without inventing months', async()=>{
+test('monthly creation chart includes prices without sending dates and excludes missing creation dates', async()=>{
   const {monthlyQuotationData}=await import('./sales-monthly-quotations');
   const root={...project,sourceSeenAt:'2026-12-01',sourceDocuments:[{...document,statusCode:'05',dates:{created_date:'2026-01-01'}}],sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'02',fromStatusLabel:'02',statusCode:'03',statusLabel:'03',sourceChangedAt:null,previousObservedAt:'2026-01-01T10:00:00Z',observedAt:'2026-02-01T10:00:00Z'}]};
   const unknown={...root,companyCode:'WARCO',sourceStatusEvents:[],sourceDocuments:[{...document,statusCode:'03',dates:{created_date:'2026-01-01',status_date:'2026-02-30'}}]};
-  const result=monthlyQuotationData(quotationData([root,unknown]).quotations,'2026');
-  assert.equal(result.estimatedCount,1); assert.equal(result.unknownCount,1);
-  assert.deepEqual(result.years,[]); assert(result.months.every(m=>m.total===0));
+  const result=monthlyQuotationData(quotationData([root,unknown,{...project,companyCode:'UNDATED',sourceDocuments:[{...document,dates:{status_date:'2026-01-03'}}]}]).quotations,'2026');
+  assert.equal(result.unknownCount,1);assert.deepEqual(result.years,['2026']);
+  assert.equal(result.months[0].total,2);assert.equal(result.months[1].total,0);
 });
 
 
-test('observed Poperinge calculation prices are present but status 02 has no sending month',async()=>{
+test('observed Poperinge prices are plotted in November and December 2026 without requiring sending dates',async()=>{
   const {monthlyQuotationData}=await import('./sales-monthly-quotations');
   // Minimal fixture of the 25 prices/dates/statuses verified in the live detail
   // view, not an import snapshot. Test source IDs only provide stable identity.
@@ -287,5 +287,11 @@ test('observed Poperinge calculation prices are present but status 02 has no sen
   assert.equal(overview.rows.length,25);assert.equal(overview.pricedCount,25);
   assert.equal(overview.totalValue,274576.96);
   assert(rows.quotations.every(row=>row.sentAt===null));
-  assert(monthlyQuotationData(rows.quotations,'2026').months.every(month=>month.total===0));
+  const monthly=monthlyQuotationData(overview.rows,'2026');
+  assert.equal(monthly.months[10].total,1);assert.equal(monthly.months[10].completeValue,72346.80);
+  assert.equal(monthly.months[11].total,24);assert.equal(monthly.months[11].completeValue,202230.16);
+  assert.equal(monthly.months.reduce((sum,month)=>sum+month.total,0),overview.rows.length);
+  assert.equal(Math.round(monthly.months.reduce((sum,month)=>sum+(month.completeValue??0),0)*100),27457696);
+  assert.equal(monthlyQuotationData(quotationDashboard(rows,'2026','12','Voltooid door calculator').rows,'2026','12').months.length,1);
+  assert.equal(monthlyQuotationData(quotationDashboard(rows,'2026','12','Verstuurd').rows,'2026','12').months[0].total,0);
 });
