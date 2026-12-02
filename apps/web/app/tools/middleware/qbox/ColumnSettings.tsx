@@ -154,6 +154,13 @@ export function ColumnSettings({data,companyCode,canManage,onSaved}:{data:Monito
     <div className="qbox-extra-groups">
      {groups.map(group=><fieldset key={group} className="qbox-column-group" disabled={busy||!canManage||!config?.schemaReportedAt}>
       <legend>{group}</legend>
+      {group==='Offertes'&&[{field:'created_date',label:'Aanmaakdatum'},{field:'deadline',label:'Deadline'}].map(item=>{
+       const column=data.columns.find(column=>column.field===item.field);
+       if(!column)return null;
+       return <label key={item.field}><input type="checkbox" checked disabled readOnly/>
+        <span>{item.label} <code>{column.source}</code><small>Standaard exportveld · automatisch meegestuurd, geen extra selectie nodig</small>{!available.has(column.source.toLowerCase())&&<small>Bronkolom niet gemeld door de Q-box; controleer de laatste sync</small>}</span>
+       </label>;
+      })}
       {data.extraColumns.filter(column=>column.group===group).map(column=>{
        const present=available.has(column.source.toLowerCase());
        const automatic=present&&(column.source==='STAT'||((major>3||(major===3&&minor>=6))&&['IDProsPect','KLCLEUNIK'].includes(column.source)));

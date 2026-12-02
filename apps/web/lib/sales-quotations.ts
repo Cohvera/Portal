@@ -111,7 +111,7 @@ export function quotationDeadline(project:Project,document:PlenionDocument) {
   return {deadlineAt,deadlineOrigin};
 }
 export function quotationCountdown(deadline:string|null,stage:SalesStage,today:string|null) {
-  if(!deadline)return {tone:'neutral',label:'Geen offertedeadline'};
+  if(!deadline)return {tone:'neutral',label:'Deadline niet ontvangen'};
   if(stage==='Verstuurd'||stage==='Gewonnen')return {tone:'done',label:stage==='Gewonnen'?'Gewonnen':'Reeds verstuurd'};
   if(!today)return {tone:'neutral',label:'Aftelling laden…'};
   const days=Math.round((Date.parse(deadline)-Date.parse(today))/86400000);
