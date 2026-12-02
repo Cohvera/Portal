@@ -109,10 +109,33 @@ test('combination chart renders purple bars, green line, dual axes, accessible m
   ]}]).quotations;
   const html=renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows}));
   assert.match(html,/Jaar verzending/); assert.match(html,/Aantal verstuurde offertes/);
-  assert.match(html,/EUR excl. btw/); assert.match(html,/stroke="#54b954"/); assert.match(html,/stop-color="#6838ef"/);
+  assert.match(html,/Waarde excl. btw \(EUR\)/); assert.match(html,/stroke="#54b954"/); assert.match(html,/stop-color="#6838ef"/);
   assert.equal((html.match(/role="button"/g)||[]).length,12);
   assert.match(html,/tabindex="0"/); assert.match(html,/februari 2026.*1 verstuurde offertes.*Niet beschikbaar.*1 bedragen ontbreken/);
-  assert.match(html,/<path d=" M[^"]* M/); // Missing February breaks the line.
+  assert.match(html,/<path data-series="value" d=" M[^"]* M/); // Missing February breaks the line.
   assert.match(monthlyTooltip(monthlyQuotationData(rows,'2026').months[0]),/120,20/);
   assert.doesNotMatch(html,/NaN|Infinity/);
+});
+
+
+test('zero, missing and large monetary values never change the purple bars; green points stay above every bar',async()=>{
+  const {default:MonthlyQuotationChart}=await import('../app/hubs/performance/sales/MonthlyQuotationChart');
+  const {quotationData}=await import('./sales-quotations');
+  const renderPrice=(price:string|undefined)=>{
+    const base=project.sourceDocuments![0];
+    const rows=quotationData([{...project,sourceSeenAt:'2026-12-01',sourceDocuments:Array.from({length:9},(_,index)=>({...base,sourceId:String(index),statusCode:'03',dates:{created_date:'2026-01-01',status_date:'2026-10-03'},extraFields:{CalcPrijs:price??null}}))}]).quotations;
+    return renderToStaticMarkup(createElement(MonthlyQuotationChart,{rows}));
+  };
+  const bars=(html:string)=>html.match(/<rect data-series="count"[^>]+/g)!.map(tag=>tag.replace(/fill="[^"]*"/g,''));
+  const zero=renderPrice('0');
+  for(const price of [undefined,'-12.50','5000000.00','100.20']) assert.deepEqual(bars(renderPrice(price)),bars(zero));
+  const barTops=bars(zero).map(tag=>Number(/ y="([^"]+)"/.exec(tag)![1]));
+  for(const price of ['0','-12.50','5000000.00']) {
+    const html=renderPrice(price);
+    const points=[...html.matchAll(/<circle[^>]* cy="([^"]+)"/g)].map(match=>Number(match[1]));
+    assert(points.length>0); assert(Math.max(...points)<Math.min(...barTops));
+  }
+  assert.match(zero,/oktober 2026.*9 verstuurde offertes.*0,00/);
+  assert.match(renderPrice(undefined),/oktober 2026.*9 verstuurde offertes.*Niet beschikbaar.*9 bedragen ontbreken/);
+  assert.match(zero,/elke reeks heeft een eigen nul-as en schaal/);
 });
