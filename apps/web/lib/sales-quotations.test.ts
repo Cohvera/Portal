@@ -275,3 +275,17 @@ test('monthly chart excludes sync estimates and invalid or unknown sending dates
   assert.equal(result.estimatedCount,1); assert.equal(result.unknownCount,1);
   assert.deepEqual(result.years,[]); assert(result.months.every(m=>m.total===0));
 });
+
+
+test('observed Poperinge calculation prices are present but status 02 has no sending month',async()=>{
+  const {monthlyQuotationData}=await import('./sales-monthly-quotations');
+  // Minimal fixture of the 25 prices/dates/statuses verified in the live detail
+  // view, not an import snapshot. Test source IDs only provide stable identity.
+  const prices=[...Array(4).fill('18677.08'),...Array(4).fill('18770.88'),...Array(8).fill('6278.79'),...Array(8).fill('276.00'),'72346.80'];
+  const rows=quotationData([{...project,sourceDocuments:prices.map((price,index)=>({...document,sourceId:'observed-price-'+index,statusCode:'02',dates:{created_date:index===24?'2026-11-30':'2026-12-01'},extraFields:{CalcPrijs:price}}))}]);
+  const overview=quotationDashboard(rows,'2026','all');
+  assert.equal(overview.rows.length,25);assert.equal(overview.pricedCount,25);
+  assert.equal(overview.totalValue,274576.96);
+  assert(rows.quotations.every(row=>row.sentAt===null));
+  assert(monthlyQuotationData(rows.quotations,'2026').months.every(month=>month.total===0));
+});

@@ -19,9 +19,9 @@ export default function MonthlyQuotationChart({rows}: {rows: QuotationRow[]}) {
   const {months, unknownCount, estimatedCount} = monthlyQuotationData(rows, year);
   const countMax = Math.max(4, Math.ceil(Math.max(...months.map(m => m.total)) / 4) * 4);
   const amounts = months.flatMap(m => m.completeValue === null ? [] : [m.completeValue]);
-  const low = Math.min(0, ...amounts), high = Math.max(1, ...amounts);
-  const min = low < 0 ? Math.floor(low / (high - low) * 4) * (high - low) / 4 : 0;
-  const max = high;
+  // Independent scales in one shared plotting area. Monetary values never
+  // participate in the count scale; draw the green line after the bars.
+  const min = Math.min(0, ...amounts), max = Math.max(1, ...amounts);
   const x = (index: number) => 62 + index * 38 + 19;
   const y = (value: number) => 190 - (value - min) / (max - min) * 140;
   let path = '', connected = false;
@@ -38,8 +38,8 @@ export default function MonthlyQuotationChart({rows}: {rows: QuotationRow[]}) {
         <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b297ff"/><stop offset="100%" stopColor="#6838ef"/></linearGradient></defs>
         <text x="56" y="20" textAnchor="end">Aantal</text><text x="526" y="20">EUR excl. btw</text>
         {[0, .25, .5, .75, 1].map(f => <g key={f}><line x1="62" x2="518" y1={190 - f * 140} y2={190 - f * 140} stroke="#edf0f7"/><text x="56" y={194 - f * 140} textAnchor="end">{countMax * f}</text><text x="526" y={194 - f * 140}>{(min + (max - min) * f).toLocaleString('nl-BE', {notation: 'compact', maximumFractionDigits: 1})}</text></g>)}
-        {months.map((value, index) => <rect key={value.month} x={x(index) - 10} y={190 - 140 * value.total / countMax} width="20" height={140 * value.total / countMax} rx="2" fill={`url(#${gradient})`}/>)}
-        <path d={path} fill="none" stroke="#54b954" strokeWidth="2.5"/>
+        {months.map((value, index) => <rect data-series="count" key={value.month} x={x(index) - 10} y={190 - 140 * value.total / countMax} width="20" height={140 * value.total / countMax} rx="2" fill={`url(#${gradient})`}/>)}
+        <path data-series="value" d={path} fill="none" stroke="#54b954" strokeWidth="2.5"/>
         {months.map((value, index) => <g key={value.month}>
           {value.completeValue !== null ? <circle cx={x(index)} cy={y(value.completeValue)} r="3" fill="white" stroke="#54b954" strokeWidth="2"/> : <text x={x(index)} y="43" textAnchor="middle">?</text>}
           <text x={x(index)} y="211" textAnchor="middle">{monthNames[index].slice(0, 3)}</text>
@@ -48,8 +48,8 @@ export default function MonthlyQuotationChart({rows}: {rows: QuotationRow[]}) {
       </svg></div>
       <div className="offer-monthly-tooltip" id={tooltipId} role="status">{active === null ? 'Beweeg over een maand of selecteer een maand voor details.' : monthlyTooltip(months[active])}</div>
     </> : <p>Geen offertes met een geldige Plenion-verzenddatum beschikbaar.</p>}
-    <p className="offer-footnote">Verzendmaand uit Plenion · dezelfde offertes voor aantal en waarde · huidige calculatieprijs excl. btw. Bij ontbrekende bedragen wordt de groene lijn onderbroken; de tooltip toont de bekende deelsom.</p>
-    <p className="offer-footnote">{unknownCount} verstuurde/gewonnen offertes zonder geldige verzenddatum · {estimatedCount} syncwaarnemingen uitgesloten (werkelijke verzendmaand onbekend). Deze aantallen betreffen alle jaren binnen de bedrijfsselectie.</p>
+    <p className="offer-footnote">Eén grafiekvlak · aantallen links, euro rechts · onafhankelijke schalen. Verzendmaand uit Plenion · dezelfde offertes voor aantal en waarde · huidige calculatieprijs excl. btw. Bij ontbrekende bedragen wordt de groene lijn onderbroken; de tooltip toont de bekende deelsom.</p>
+    <p className="offer-footnote">{unknownCount} verstuurde/gewonnen offertes zonder geldige verzenddatum · {estimatedCount} syncwaarnemingen uitgesloten (werkelijke verzendmaand onbekend). Deze aantallen betreffen alle jaren binnen de bedrijfsselectie. Offertes in opmaak of voltooid door calculator vallen buiten deze verzendgrafiek, ook als hun bedrag al beschikbaar is.</p>
     <p className="offer-footnote">Volgt de bedrijfsselectie bovenaan, inclusief Alle bedrijven met bestaande rechten. Het jaar hierboven geldt alleen voor deze grafiek; aanmaakperiode en huidige statusfilter gelden voor de overige cijfers.</p>
   </section>;
 }
