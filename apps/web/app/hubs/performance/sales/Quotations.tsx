@@ -4,7 +4,8 @@ import {useEffect, useState} from 'react';
 import {useCompany} from '../../../PortalShell';
 import {useProjects} from '../../../../lib/projects';
 import {quotationData, quotationDashboard, quotationCountdown, quotationAge, projectQuotationTiming, salesStages, type SalesStage, type QuotationRow} from '../../../../lib/sales-quotations';
-import {OfferBars, OfferDonut, monthNames, stageColors} from './QuotationCharts';
+import {OfferDonut, monthNames, stageColors} from './QuotationCharts';
+import MonthlyQuotationChart from './MonthlyQuotationChart';
 import {SourceStatusHistory} from '../../../projects/SourceStatusHistory';
 import {buildSalesBoardReport} from '../../../../lib/sales-board-report';
 import {ALL_COMPANIES} from '../../../../lib/project-companies';
@@ -76,8 +77,6 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
   const view = quotationDashboard(data, year, month, status);
   const priceCoverage = `${view.pricedCount} van ${view.rows.length} offertes met bedrag · excl. btw`;
   const unknown = data.quotations.filter(row => !row.startedAt && (status === 'all' || row.stage === status));
-  const selectedMonths = month === 'all' ? Array.from({length: 12}, (_, index) => String(index + 1).padStart(2, '0')) : [month];
-  const bars = selectedMonths.map(number => ({month: year + '-' + number, total: view.months.find(bucket => bucket.month === year + '-' + number)?.total ?? 0}));
   const pageSize = 12, pages = Math.ceil(view.groups.length / pageSize), safePage = Math.min(page, Math.max(0, pages - 1));
   const metrics = [
     {title: 'Offertewaarde (totaal)', value: money(view.totalValue), note: priceCoverage},
@@ -105,7 +104,7 @@ export function QuotationContent({projects}: {projects: Parameters<typeof quotat
       <section className="offer-metric-grid" aria-label={'Offertecijfers · ' + scope}>{metrics.map((metric, index) => <article className="sales-card offer-metric" key={metric.title}><MetricIcon kind={index}/><div><span>{metric.title}</span><strong className={metric.value === 'Niet beschikbaar' ? 'offer-unavailable' : ''}>{metric.value}</strong><small>{metric.note}</small></div></article>)}</section>
       {!view.rows.length && <p className="offer-empty" role="status">Geen actuele offertes met status 01, 02, 03, 05, 06 of 07 voor deze periode en status.</p>}
       <div className="offer-chart-grid">
-        <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per maand</h2><span>{scope}</span></div><p className="offer-chart-key"><span className="offer-dot"/>Aantal offertes / deeloffertes</p>{year !== 'all' ? <OfferBars values={bars} period={scope}/> : <p>Geen offertes met een geldige aanmaakdatum beschikbaar voor de maandstatistieken.</p>}<p className="offer-footnote">Aantallen op basis van aanmaakmaand · bedragen hierboven excl. btw</p></section>
+        <MonthlyQuotationChart rows={data.quotations}/>
         <section className="sales-card"><div className="offer-panel-heading"><h2>Offertes per status</h2><span>{scope}</span></div><OfferDonut counts={view.counts} total={view.rows.length}/><p className="offer-footnote">01 in opmaak · 02 voltooid door calculator · 03 verstuurd · 05/06/07 gewonnen</p></section>
       </div>
       <div className="offer-bottom-grid">
