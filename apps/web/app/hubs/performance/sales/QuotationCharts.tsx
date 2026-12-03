@@ -3,6 +3,7 @@ import {salesStages, type SalesStage} from '../../../../lib/sales-quotations';
 export const stageColors: Record<SalesStage, string> = {
   'In opmaak': '#7949ff', 'Voltooid door calculator': '#b19bff',
   'Verstuurd': '#46bbf4', 'Gewonnen': '#4fd28b',
+  'Verloren': '#dc5a5a',
 };
 export const monthNames = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
@@ -18,16 +19,20 @@ export function OfferBars({values, period}: {values: {month: string; total: numb
     })}
   </svg>;
 }
-export function OfferDonut({counts, total}: {counts: Record<SalesStage, number>; total: number}) {
+export function OfferDonut({counts, total, selected = 'all', onSelect}: {counts: Record<SalesStage, number>; total: number; selected?: SalesStage | 'all'; onSelect?: (stage: SalesStage) => void}) {
   let cumulative = 0;
   const circumference = 2 * Math.PI * 64;
-  return <div className="offer-status-layout"><svg viewBox="0 0 180 180" role="img" aria-label={'Offertes per huidige status: ' + total + ' totaal'}>
+  return <div className="offer-status-layout"><svg viewBox="0 0 180 180" role={onSelect ? 'group' : 'img'} aria-label={'Offertes per huidige status: ' + total + ' totaal'}>
     <circle cx="90" cy="90" r="64" fill="none" stroke="#eff0f8" strokeWidth="21"/>
     {salesStages.map(stage => {
       const length = total ? counts[stage] / total * circumference : 0, offset = cumulative;
       cumulative += length;
-      return <circle key={stage} cx="90" cy="90" r="64" fill="none" stroke={stageColors[stage]} strokeWidth="21" strokeDasharray={length + ' ' + (circumference - length)} strokeDashoffset={-offset} transform="rotate(-90 90 90)"><title>{stage + ': ' + counts[stage]}</title></circle>;
+      if (!length) return null;
+      const point = (distance: number) => [90 + 64 * Math.cos(distance / 64 - Math.PI / 2), 90 + 64 * Math.sin(distance / 64 - Math.PI / 2)].join(' ');
+      // Real arcs keep hit targets disjoint; dashed full circles can intercept other segments.
+      const path = length >= circumference ? 'M90 26 A64 64 0 1 1 90 154 A64 64 0 1 1 90 26' : 'M' + point(offset) + ' A64 64 0 ' + (length > circumference / 2 ? 1 : 0) + ' 1 ' + point(offset + length);
+      return <path key={stage} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={stage + ': ' + counts[stage] + ' offertes tonen'} aria-pressed={onSelect ? selected === stage : undefined} aria-controls={onSelect ? 'offer-details' : undefined} onClick={() => onSelect?.(stage)} onKeyDown={event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); onSelect?.(stage);}}} style={{pointerEvents:'visibleStroke'}} d={path} fill="none" stroke={stageColors[stage]} strokeWidth="21"><title>{stage + ': ' + counts[stage]}</title></path>;
     })}
     <text x="90" y="89" textAnchor="middle" className="offer-donut-total">{total.toLocaleString('nl-BE')}</text><text x="90" y="109" textAnchor="middle">offertes</text>
-  </svg><ul className="offer-status-legend">{salesStages.map(stage => <li key={stage}><span className="offer-dot" style={{background: stageColors[stage]}}/><span>{stage}</span><strong>{counts[stage]}</strong><small>{total ? (100 * counts[stage] / total).toLocaleString('nl-BE', {maximumFractionDigits: 1}) + '%' : '—'}</small></li>)}</ul></div>;
+  </svg><ul className="offer-status-legend">{salesStages.map(stage => <li key={stage}><button type="button" aria-pressed={selected === stage} aria-controls="offer-details" onClick={() => onSelect?.(stage)}><span className="offer-dot" style={{background: stageColors[stage]}}/><span>{stage}</span><strong>{counts[stage]}</strong><small>{total ? (100 * counts[stage] / total).toLocaleString('nl-BE', {maximumFractionDigits: 1}) + '%' : '—'}</small></button></li>)}</ul></div>;
 }

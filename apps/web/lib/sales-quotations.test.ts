@@ -6,6 +6,34 @@ import type {Project, PlenionDocument} from './projects';
 const document: PlenionDocument = {sourceId:'12',number:'1809642',name:'Offerte',description:'',statusCode:'02',statusLabel:'02 - Offerte',documentType:'601',versionNumber:'1',revisionClosed:false,closed:false};
 const project: Project = {id:'root',name:'Projectmap',customer:'',owner:'',status:'Actief',statusColor:'',dueDate:null,tasks:[],externalSource:'PLENION',companyCode:'QHOME',sourceStatusLabel:'07 - In uitvoering',sourceDocuments:[document]};
 
+test('donut cohorts and grouped details share company-scoped source identities; reset is open', () => {
+  const docs = ['01','02','03','04','05'].map(statusCode => ({...document,sourceId:statusCode,statusCode,dates:{created_date:'2026-11-01'}}));
+  const source = {...project,sourceDocuments:[...docs,docs[0],{...docs[0],sourceId:'old',revisionClosed:true},{...docs[0],sourceId:'prior',dates:{created_date:'2025-11-01'}}]};
+  const data = quotationData([source,{...source,id:'duplicate'}, {...source,id:'warco',companyCode:'WARCO'}]);
+  const stats = quotationDashboard(data,'2026','11');
+  assert.equal(stats.rows.length,10);
+  for (const stage of ['In opmaak','Voltooid door calculator','Verstuurd','Gewonnen','Verloren'] as const) {
+    const selected = quotationDashboard(data,'2026','11',stage);
+    assert.deepEqual(selected.groups.flatMap(group => group.rows).map(row => row.key).sort(),stats.rows.filter(row => row.stage === stage).map(row => row.key).sort());
+    assert.equal(selected.rows.length,stats.counts[stage]);
+    assert.equal(selected.groups.length,2);
+  }
+  const reset = quotationDashboard(data,'2026','11','open');
+  assert.equal(reset.rows.length,6);
+  assert(reset.groups.flatMap(group=>group.rows).every(row=>!['Gewonnen','Verloren'].includes(row.stage)));
+  assert.equal(quotationDashboard(data,'2026','12','open').rows.length,0);
+});
+
+test('deadline color boundaries use Brussels calendar days for every status and never other planning dates', () => {
+  const root={...project,sourceDates:{deadline:'2026-12-04'},dueDate:'2026-12-04'};
+  assert.equal(quotationDeadline(root,{...document,dates:{created_date:'2026-12-04',planned_date:'2026-12-04',delivery_date:'2026-12-04',document_date:'2026-12-04'}}).deadlineAt,null);
+  for(const stage of ['In opmaak','Voltooid door calculator','Verstuurd','Gewonnen','Verloren'] as const) {
+    for(const [deadline,tone] of [['2026-12-02','late'],['2026-12-03','today'],['2026-12-04','soon'],['2026-12-10','soon'],['2026-12-11','normal']] as const)
+      assert.equal(quotationCountdown(deadline,stage,'2026-12-03').tone,tone);
+    assert.equal(quotationCountdown(null,stage,'2026-12-03').label,'Niet ingesteld');
+  }
+});
+
 const draftProject: Project = {...project, id:'haaltert', companyCode:'WARCO',
   name:'1980 · PTL_HAALTERT_Pontweg Lot 04', externalId:'1980', sourceRecordId:'19800',
   sourceStatusCode:'01', sourceStatusLabel:'01 - Calculatie (Offerte Opmaak)',
@@ -44,7 +72,6 @@ test('any current eligible child replaces the draft folder before period and sta
 test('historical and excluded children do not suppress a draft folder; other root phases stay excluded', () => {
   const data=quotationData([{...draftProject,sourceDocuments:[
     {...document,revisionClosed:true}, {...document,sourceId:'invoice',statusCode:'09'},
-    {...document,sourceId:'lost',statusCode:'04'},
   ]}]);
   assert.equal(data.quotations.length,1);
   assert.equal(data.quotations[0].document.sourceId,draftProject.sourceRecordId);
@@ -99,15 +126,15 @@ test('only Performance and Sales routes extend the existing all-company boundari
   for (const route of ['/projects','/hubs/operations']) assert.equal(supportsAllCompanies(route),true);
   for (const route of ['/','/tasks','/projects/123','/projects/tv','/hubs/operations/123','/hubs/process','/hubs/performance/finance','/hubs/performance/sales-other','/tools','/admin/accounts']) assert.equal(supportsAllCompanies(route),false);
 });
-test('Sales uses exactly 01/02/03/05/06/07, including won execution records', () => {
-  for (const [code,stage] of [['01','In opmaak'],['02','Voltooid door calculator'],['03','Verstuurd'],['05','Gewonnen'],['06','Gewonnen'],['07','Gewonnen']]) {
+test('Sales uses exactly 01/02/03/04/05/06/07, including won execution records', () => {
+  for (const [code,stage] of [['01','In opmaak'],['02','Voltooid door calculator'],['03','Verstuurd'],['04','Verloren'],['05','Gewonnen'],['06','Gewonnen'],['07','Gewonnen']]) {
     assert.equal(salesStage(code,'Other label'),stage);
     assert.equal(salesStage('',code + ' - Bronstatus'),stage);
     assert.equal(salesStage(String(Number(code))),stage);
   }
-  for (const code of ['00','04','08','09','10','14','31699','31705','31704','51482']) assert.equal(salesStage(code,'03 - Offerte verstuurd'),null);
+  for (const code of ['00','08','09','10','14','31699','31705','31704','51482']) assert.equal(salesStage(code,'03 - Offerte verstuurd'),null);
   assert.equal(salesStage('','Offerte verstuurd'),null);
-  assert.equal(salesStage('04','Offerte verloren'),null);
+  assert.equal(salesStage('04','Offerte verloren'),'Verloren');
   assert.equal(salesStage('07','07 - In uitvoering'),'Gewonnen');
 });
 test('folders, revisions and excluded statuses never count; IDs are scoped per company', () => {
@@ -118,7 +145,7 @@ test('folders, revisions and excluded statuses never count; IDs are scoped per c
     {...project,id:'manual',externalSource:null},
     {...project,id:'teamleader',externalSource:'TEAMLEADER'},
   ]);
-  assert.equal(data.quotations.length,2);
+  assert.equal(data.quotations.length,3);
   assert.equal(quotationData([{...project,sourceDocuments:[]}]).quotations.length,0);
   assert.equal(quotationData([{...project,sourceDocuments:null}]).quotations.length,0);
 });
@@ -215,17 +242,17 @@ test('status selection consistently filters totals, monthly chart, groups and SL
   assert.equal(quotationDashboard(data,'2026','12','Gewonnen').rows.length,0);
 });
 
-test('offerte deadlines count calendar days and inherit an explicitly labelled project deadline',()=>{
+test('offerte deadlines use only their own record and count calendar days',()=>{
   const root={...project,sourceRecordId:'root-record',sourceDates:{deadline:'2026-12-04'}};
-  assert.deepEqual(quotationDeadline(root,document),{deadlineAt:'2026-12-04',deadlineOrigin:'project'});
+  assert.deepEqual(quotationDeadline(root,document),{deadlineAt:null,deadlineOrigin:null});
   assert.deepEqual(quotationDeadline(root,{...document,dates:{deadline:'2026-12-03'}}),{deadlineAt:'2026-12-03',deadlineOrigin:'offerte'});
   assert.equal(quotationDeadline(root,{...document,dates:{deadline:'2026-02-30'}}).deadlineAt,null);
   assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-01').label,'Nog 3 dagen');
   assert.equal(quotationCountdown('2026-12-04','Voltooid door calculator','2026-12-03').label,'Nog 1 dag');
   assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-04').label,'Vandaag indienen');
   assert.equal(quotationCountdown('2026-12-04','In opmaak','2026-12-05').label,'1 dag te laat');
-  for(const stage of ['Verstuurd','Gewonnen'] as const)assert.equal(quotationCountdown('2026-12-04',stage,'2026-12-05').tone,'done');
-  assert.equal(quotationCountdown(null,'In opmaak','2026-12-01').label,'Deadline niet ontvangen');
+  for(const stage of ['Verstuurd','Gewonnen','Verloren'] as const)assert.equal(quotationCountdown('2026-12-04',stage,'2026-12-05').tone,'late');
+  assert.equal(quotationCountdown(null,'In opmaak','2026-12-01').label,'Niet ingesteld');
 });
 test('recorded source sending date survives 03 to won without using the later status date',()=>{
   const root={...project,sourceSeenAt:'2026-12-01',sourceStatusEvents:[{sourceRecordId:document.sourceId,recordNumber:'1',kind:'transition',fromStatusCode:'02',fromStatusLabel:'02',statusCode:'03',statusLabel:'03 - Verstuurd',sourceChangedAt:'2026-11-25',previousObservedAt:'2026-11-24T10:00:00Z',observedAt:'2026-11-26T10:00:00Z'}]};

@@ -25,8 +25,8 @@ export function buildSalesBoardReport(input:BoardReportInput) {
   const undated=data.quotations.filter(row=>!row.startedAt && (input.status==='all'||row.stage===input.status)).length;
   const actions=groups.length?[
     overdue?`${overdue} projecten met overschreden deadline: bevestig de inleverplanning en de verantwoordelijke.`:'Geen overschreden deadlines bij de open projecten met bekende deadline.',
-    dueToday?`${dueToday} projecten hebben vandaag hun uiterlijke inleverdatum.`:`${active.length} geselecteerde projecten hebben nog offertes in opmaak of bij de calculator.`,
-    missingDeadlines?`${missingDeadlines} open projecten zonder deadline: vul de uiterlijke inleverdatum aan.`:'Alle open projecten hebben een bekende project- of deeloffertedeadline.',
+    dueToday?`${dueToday} projecten hebben vandaag hun uiterlijke inleverdatum.`:`${active.length} geselecteerde projecten hebben nog open offertes (in opmaak, bij de calculator of verstuurd).`,
+    missingDeadlines?`${missingDeadlines} open projecten zonder deadline: vul de uiterlijke inleverdatum aan.`:'Alle open projecten hebben een bekende offertedeadline.',
   ]:['Geen projecten in deze selectie.','Controleer de periode, status en geimporteerde projectselectie.','Er zijn geen projectrisico’s of bedragen voor deze selectie berekend.'];
   return {company:input.company,period,statusLabel,today,generatedAt,view,groups,months,active:active.length,overdue,dueToday,missingDeadlines,missingAge,undated,actions,
     sourceFrom:sources[0]??null,sourceTo:sources.at(-1)??null,

@@ -1,17 +1,20 @@
 import type {Project, PlenionDocument} from './projects';
 import {projectDate} from './project-overview';
 
-export const salesStages = ['In opmaak', 'Voltooid door calculator', 'Verstuurd', 'Gewonnen'] as const;
+export const salesStages = ['In opmaak', 'Voltooid door calculator', 'Verstuurd', 'Gewonnen', 'Verloren'] as const;
 export type SalesStage = typeof salesStages[number];
+export type DetailStatus = SalesStage | 'open';
+export const isOpenQuotation = (stage: SalesStage) => stage === 'In opmaak' || stage === 'Voltooid door calculator' || stage === 'Verstuurd';
 const stageByCode: Record<string, SalesStage> = {
   '01': 'In opmaak',
   '02': 'Voltooid door calculator',
   '03': 'Verstuurd',
+  '04': 'Verloren',
   '05': 'Gewonnen',
   '06': 'Gewonnen',
   '07': 'Gewonnen',
 };
-// Sales business definition: only these six source codes participate. A numeric
+// Sales business definition: only these source codes participate. A numeric
 // prefix in the original label is used only when the separate code is missing.
 // Internal status IDs and free-text/document-type guesses never override a code.
 export function salesStage(code?: string | null, label = ''): SalesStage | null {
@@ -74,7 +77,7 @@ export function quotationData(projects: Project[]) {
   for (const row of quotations) {
     if (!row.startedAt) { undated++; continue; }
     const month = row.startedAt.slice(0, 7);
-    const bucket = months.get(month) ?? {month, total: 0, counts: {'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0}};
+    const bucket = months.get(month) ?? {month, total: 0, counts: emptyStageCounts()};
     bucket.total++; bucket.counts[row.stage]++; months.set(month, bucket);
   }
   return {projects: roots, quotations, months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)), undated};
@@ -105,24 +108,24 @@ export function quotationSla(project: Project, document: PlenionDocument) {
   return {sentAt:sent,slaDays:Math.round((Date.parse(sent)-Date.parse(start))/86400000),slaBasis:basis};
 }
 export function quotationDeadline(project:Project,document:PlenionDocument) {
-  const own=document.dates?.deadline?.trim();
-  const deadlineAt=sourceDay(own || project.sourceDates?.deadline);
-  const deadlineOrigin=deadlineAt ? (own && document.sourceId!==project.sourceRecordId?'offerte':'project') : null;
+  // Reader: PROJ.Deadline -> deadline -> dates.deadline. Only this record's
+  // imported deadline is eligible; a folder or another planning date is not.
+  const deadlineAt=sourceDay(document.dates?.deadline);
+  const deadlineOrigin=deadlineAt ? (document.sourceId!==project.sourceRecordId?'offerte':'project') : null;
   return {deadlineAt,deadlineOrigin};
 }
 export function quotationCountdown(deadline:string|null,stage:SalesStage,today:string|null) {
-  if(!deadline)return {tone:'neutral',label:'Deadline niet ontvangen'};
-  if(stage==='Verstuurd'||stage==='Gewonnen')return {tone:'done',label:stage==='Gewonnen'?'Gewonnen':'Reeds verstuurd'};
+  if(!deadline)return {tone:'neutral',label:'Niet ingesteld'};
   if(!today)return {tone:'neutral',label:'Aftelling laden…'};
   const days=Math.round((Date.parse(deadline)-Date.parse(today))/86400000);
   if(days<0)return {tone:'late',label:Math.abs(days)+(days===-1?' dag':' dagen')+' te laat'};
   if(days===0)return {tone:'today',label:'Vandaag indienen'};
-  return {tone:days<=3?'soon':'normal',label:'Nog '+days+(days===1?' dag':' dagen')};
+  return {tone:days<=7?'soon':'normal',label:'Nog '+days+(days===1?' dag':' dagen')};
 }
 export type QuotationRow = ReturnType<typeof quotationData>['quotations'][number];
-export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0});
-export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string, status: SalesStage | 'all' = 'all') {
-  const rows = data.quotations.filter(row => row.startedAt && (status === 'all' || row.stage === status) && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
+export const emptyStageCounts = (): Record<SalesStage, number> => ({'In opmaak': 0, 'Voltooid door calculator': 0, 'Verstuurd': 0, 'Gewonnen': 0, 'Verloren': 0});
+export function quotationDashboard(data: ReturnType<typeof quotationData>, year: string, month: string, status: SalesStage | 'all' | 'open' = 'all') {
+  const rows = data.quotations.filter(row => row.startedAt && (status === 'all' || (status === 'open' ? isOpenQuotation(row.stage) : row.stage === status)) && (year === 'all' || row.startedAt.slice(0, 4) === year) && (month === 'all' || row.startedAt.slice(5, 7) === month));
   const values = quotationValues(rows);
   const counts = emptyStageCounts();
   const groups = new Map<string, {key: string; project: Project; rows: QuotationRow[]}>();
@@ -151,16 +154,15 @@ export function quotationAge(start:string|null,today:string|null,isOpen:boolean)
   return {openDays,ageLabel};
 }
 export function projectQuotationTiming(project:Project,rows:QuotationRow[],today:string|null) {
-  const open=rows.filter(row=>row.stage==='In opmaak'||row.stage==='Voltooid door calculator');
+  const open=rows.filter(row=>isOpenQuotation(row.stage));
   const isOpen=open.length>0;
   const projectStart=projectDate(project);
   const oldest=(isOpen?open:rows).flatMap(row=>row.startedAt?[row.startedAt]:[]).sort()[0]??null;
   const startedAt=projectStart??oldest;
   const startOrigin=projectStart?'Project aangemaakt':isOpen?'Oudste open offerte':'Oudste offerte';
-  const projectDeadline=sourceDay(project.sourceDates?.deadline);
   const firstDeadline=(isOpen?open:rows).flatMap(row=>row.deadlineAt?[row.deadlineAt]:[]).sort()[0]??null;
-  const deadlineAt=projectDeadline??firstDeadline;
-  const deadlineOrigin=projectDeadline?'Projectdeadline':firstDeadline?'Deeloffertedeadline':'Geen deadline ontvangen';
+  const deadlineAt=firstDeadline;
+  const deadlineOrigin=firstDeadline?'Offertedeadline in selectie':'Niet ingesteld';
   const stage:SalesStage=isOpen?'In opmaak':rows.some(row=>row.stage==='Verstuurd')?'Verstuurd':'Gewonnen';
   const countdown=quotationCountdown(deadlineAt,stage,today);
   return {...quotationAge(startedAt,today,isOpen),isOpen,openOffers:open.length,startedAt,startOrigin,deadlineAt,deadlineOrigin,countdown};
