@@ -125,6 +125,14 @@ test("departures preserve first date and returning projects clear it", async () 
 });
 
 const lifecycleBatch = (rows:unknown[])=>({...groupedBatch(rows),schema_version:3});
+test('v3 preserves each record deadline separately from all other planning dates',()=>{
+  const dates={created_date:'20261101',planned_date:'20261201',delivery_date:'20261231',document_date:'20261102'};
+  const parsed=parseReaderImport('WARCO',lifecycleBatch([{...parent,...dates,deadline:'20261204'},{...child,...dates,deadline:'20261210'}]));
+  assert.equal(parsed.projects[0].dates.deadline,'2026-12-04');
+  assert.equal(parsed.projects[0].documents[0].dates?.deadline,'2026-12-10');
+  const missing=parseReaderImport('WARCO',lifecycleBatch([{...parent,...dates,deadline:'20261204'},{...child,...dates,deadline:'00000000'}]));
+  assert.equal(missing.projects[0].documents[0].dates?.deadline,null);
+});
 test("v3 retains invoiced/closed roots and validates dates without guessing a closure date",()=>{
   const parsed=parseReaderImport("WARCO",lifecycleBatch([{...parent,status_code:"09",status_label:"09 - Gefactureerd",out_of_wip:"0",deadline:"20261031",invoice_date:"00000000"},child]));
   assert.equal(parsed.projects.length,1);

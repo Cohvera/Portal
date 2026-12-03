@@ -10,14 +10,14 @@ const document:PlenionDocument={sourceId:'q',number:'Q1',name:'Offerte',descript
 const project:Project={id:'p',companyCode:'WARCO',companyName:'Warco',externalSource:'PLENION',name:'Project René - warmtepomp',customer:'',owner:'',status:'Actief',statusColor:'',dueDate:null,tasks:[],sourceDates:{created_date:'2026-11-10',deadline:'2026-12-04'},sourceDocuments:[document],sourceSeenAt:'2026-12-01T10:00:00Z'};
 const generatedAt=new Date('2026-12-01T12:00:00Z');
 
-test('project timing uses source project start and deadline, with explicit offer fallback and completed wording',()=>{
+test('project timing uses source project start and selected offer deadlines',()=>{
   const rows=quotationData([project]).quotations;
   const timing=projectQuotationTiming(project,rows,'2026-12-01');
-  assert.equal(timing.openDays,21);assert.equal(timing.ageLabel,'21 dagen open');assert.equal(timing.countdown.label,'Nog 3 dagen');assert.equal(timing.startOrigin,'Project aangemaakt');
+  assert.equal(timing.openDays,21);assert.equal(timing.ageLabel,'21 dagen open');assert.equal(timing.countdown.label,'Nog 2 dagen');assert.equal(timing.startOrigin,'Project aangemaakt');
   const fallback=projectQuotationTiming({...project,sourceDates:null,createdAt:'2020-01-01'},rows,'2026-12-01');
   assert.equal(fallback.openDays,11);assert.equal(fallback.startOrigin,'Oudste open offerte');assert.equal(fallback.deadlineAt,'2026-12-03');
   const closed=projectQuotationTiming(project,rows.map(row=>({...row,stage:'Gewonnen'})),'2026-12-10');
-  assert.equal(closed.isOpen,false);assert.equal(closed.ageLabel,'30 dagen sinds aanmaak');assert.equal(closed.countdown.tone,'done');
+  assert.equal(closed.isOpen,false);assert.equal(closed.ageLabel,'30 dagen sinds aanmaak');assert.equal(closed.countdown.tone,'late');
   assert.equal(quotationAge('2026-12-01','2026-12-01',true).openDays,0);
   assert.equal(quotationAge('2026-12-02','2026-12-01',true).openDays,null);
   assert.equal(quotationAge(null,'2026-12-01',true).ageLabel,'Aanmaakdatum onbekend');
@@ -26,7 +26,7 @@ test('board snapshot follows year, month and status; project risks consider all 
   const projects=[{...project,sourceDates:{created_date:'2026-11-01',deadline:'2026-11-30'},sourceDocuments:[document,{...document,sourceId:'won',statusCode:'05',dates:{created_date:'2026-11-25'}}]},
     {...project,id:'outside',sourceDocuments:[{...document,sourceId:'other',dates:{created_date:'2025-11-20'}}]}];
   const report=buildSalesBoardReport({projects,company:'Warco',year:'2026',month:'11',status:'Gewonnen',generatedAt});
-  assert.equal(report.view.rows.length,1);assert.equal(report.groups.length,1);assert.equal(report.overdue,1);assert.equal(report.active,1);
+  assert.equal(report.view.rows.length,1);assert.equal(report.groups.length,1);assert.equal(report.overdue,0);assert.equal(report.active,1);
   assert.equal(report.groups[0].rows.length,1);assert.equal(report.groups[0].allRows.length,2);
   assert.equal(report.period,'november 2026');assert.equal(report.statusLabel,'Gewonnen');assert.equal(report.view.totalValue,1250);
 });
