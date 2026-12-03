@@ -9,11 +9,11 @@ const base={name:'Project',customer:'Klant',owner:'Remko',status:'Actief',dueDat
 async function fixture(work:(f:any)=>Promise<void>){
  const restores:(()=>void)[]=[];
  const replace=(target:any,key:string,value:any)=>{const original=target[key];target[key]=value;restores.push(()=>target[key]=original);};
- const state:any={localWrites:[],links:[],runs:[],remoteWrites:[],conflict:false,cas:1,lease:'lease',remoteData:base,candidates:[],project:{id:'p1',companyId:'company',...base},link:{remoteId:41,baseline:base}};
+ const state:any={localWrites:[],links:[],runs:[],remoteWrites:[],conflict:false,cas:1,lease:'lease',remoteData:base,candidates:[],project:{id:'p1',companyId:'company',...base},link:{companyId:'company',remoteId:41,baseline:base},identity:{id:7,code:'TOMME'}};
  replace(prisma,'$transaction',async(fn:any)=>fn(prisma));
  replace(prisma.company,'findUniqueOrThrow',async()=>({id:'company',code:'TOMME'}));
  replace(prisma.qboxImport,'findUnique',async()=>null);
- replace(prisma.odooConnection,'findUniqueOrThrow',async()=>({leaseId:state.lease,leaseUntil:new Date(Date.now()+900000)}));
+ replace(prisma.odooConnection,'findUniqueOrThrow',async()=>({companyId:'company',odooCompanyId:7,leaseId:state.lease,leaseUntil:new Date(Date.now()+900000)}));
  replace(prisma.odooConnection,'updateMany',async(args:any)=>{
   if(args.data.leaseUntil)return {count:state.lease===args.where.leaseId?1:0};
   state.connectionResult=args.data;return {count:1};
@@ -31,7 +31,7 @@ async function fixture(work:(f:any)=>Promise<void>){
   assert.equal(model,'project.project');assert.equal(args.company_code,'TOMME');
   if(method==='cohvera_candidates'){const rows=state.candidates;state.candidates=[];return rows;}
   state.remoteWrites.push(args);
-  return {id:41,state:state.conflict?'conflict':'updated',data:state.remoteData,conflicts:state.conflict?['name']:[]};
+  return {company:state.identity,id:41,state:state.conflict?'conflict':'updated',data:state.remoteData,conflicts:state.conflict?['name']:[]};
  }}) as any;
  state.run=(preview=false)=>(service as any).run('TOMME','lease',preview);
  try{await work(state);}finally{for(const restore of restores.reverse())restore();}
@@ -44,7 +44,7 @@ test('bidirectional orchestration applies Odoo edits and advances baseline only 
  assert.equal(s.runs[0].processed,1);assert.equal(s.runs[0].error,null);
 }));
 test('preview never mutates projects or links and requests a read-only remote exchange',()=>fixture(async s=>{
- s.candidates=[{id:12,data:base}];await s.run(true);
+ s.candidates=[{company:{id:7,code:'TOMME'},id:12,data:base}];await s.run(true);
  assert.equal(s.localWrites.length,0);assert.equal(s.links.length,0);
  assert.equal(s.remoteWrites[0].dry_run,true);
  assert.equal(s.connectionResult.lastSuccessAt,undefined);
@@ -62,6 +62,17 @@ test('concurrent Portal edits stop baseline advancement after remote response',(
 }));
 test('lost lease prevents remote writes and reports the interruption',()=>fixture(async s=>{
  s.lease='someone-else';await s.run();assert.equal(s.remoteWrites.length,0);assert.match(s.runs[0].error,/lease verlopen/);
+}));
+test('foreign-company candidate is rejected before creating a Portal project or link',()=>fixture(async s=>{
+ s.candidates=[{company:{id:99,code:'WARCO'},id:12,data:base}];await s.run();
+ assert.equal(s.links.length,0);assert.equal(s.localWrites.length,0);assert.equal(s.remoteWrites.length,0);
+ assert.match(s.runs[0].error,/ander bedrijf/);
+}));
+test('foreign-company exchange cannot mutate a Portal project or advance its baseline',()=>fixture(async s=>{
+ s.identity={id:99,code:'WARCO'};await s.run();assert.equal(s.localWrites.length,0);assert.equal(s.links.length,0);assert.match(s.runs[0].error,/ander bedrijf/);
+}));
+test('a project link from another Portal company stops before calling Odoo',()=>fixture(async s=>{
+ s.link.companyId='foreign-company';await s.run();assert.equal(s.remoteWrites.length,0);assert.equal(s.localWrites.length,0);assert.match(s.runs[0].error,/hetzelfde Portal-bedrijf/);
 }));
 test('new Portal project uses stable ID and null baseline for idempotent remote creation',()=>fixture(async s=>{
  s.link=null;await s.run();assert.equal(s.remoteWrites[0].portal_id,'p1');assert.equal(s.remoteWrites[0].base,null);assert.equal(s.remoteWrites[0].remote_id,null);

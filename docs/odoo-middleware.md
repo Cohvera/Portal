@@ -1,67 +1,74 @@
-# Odoo 20-koppeling
+# Odoo 20 Enterprise-koppeling
 
-De implementatie staat op `feat/odoo-middleware`, gebaseerd op Portal `0a97b2a`.
-De koppeling is nog niet geïnstalleerd of live getest op odoo.cohvera.be.
+De Portal bevat de middlewaretransportlaag, projectadapter, planner en beheerpagina. De bijbehorende Odoo-uitbreiding staat in [Cohvera/odoo-connector](https://github.com/Cohvera/odoo-connector), versie **v0.2.0** / add-on **20.0.2.0.0** / protocol **2**. Installeer beide kanten vóór automatische synchronisatie wordt ingeschakeld.
 
-## Wat wordt gesynchroniseerd?
+Er is nog geen productieverbinding geactiveerd of live projectoverdracht naar odoo.cohvera.be uitgevoerd.
 
-De Portal en Odoo wisselen projecten in beide richtingen uit. Bestaande Portal-projecten blijven hun huidige ID en Plenion-/Teamleader-bronidentiteit behouden. Nieuwe Odoo-projecten krijgen een stabiele Portal-identiteit met bron `ODOO`; de bestaande projectschermen en project-API kunnen ze daarna gebruiken.
+## Eigen gegevens voor Warco, Q-Home en Tomme
 
-| Portal | Odoo | Gedrag |
+Odoo is **Odoo 20 Enterprise**. Warco, Q-Home en Tomme hebben ieder hun eigen Odoo-bedrijfsrecord en bedrijfsgegevens, ook wanneer ze dezelfde Enterprise-database gebruiken. De databasenaam alleen is daarom onvoldoende als bedrijfsidentiteit.
+
+| Portal-bedrijf | Vaste Portal-code | Odoo-bestemming |
 |---|---|---|
-| Naam | `project.project.name` | In beide richtingen |
-| Klantnaam | `cohvera_customer` | Tekst, in beide richtingen |
-| Verantwoordelijke | `cohvera_owner` | Tekst, in beide richtingen |
-| Projectstatus | `cohvera_status` | Tekst, in beide richtingen |
-| Einddatum | `cohvera_due_date` | Datum of leeg, in beide richtingen |
+| Warco | `WARCO` | Eigen `res.company.id` |
+| Q-Home | `QHOME` | Eigen `res.company.id` |
+| Tomme | `TOMME` | Eigen `res.company.id` |
 
-De Cohvera-velden zijn zichtbaar op het tabblad **Cohvera Portal** van een Odoo-project. Odoo-klantrecords (`partner_id`), gebruikers (`user_id`), projectfasen en de standaard Odoo-planningsdatums worden niet automatisch uit namen afgeleid. Daarvoor zijn afzonderlijke expliciete mappings nodig. Taken, documenten, orders, facturen en bronstatusgeschiedenis vallen buiten deze eerste projectadapter.
+De echte numerieke Odoo-bedrijfsnummers worden ingevuld tijdens de installatie; de code gokt die niet. Per Portal-bedrijf worden database, eigen Odoo-bedrijfsnummer en versleutelde API-sleutel opgeslagen. Iedere aanvraag gebruikt precies één toegestaan bedrijf en controleert de geconfigureerde Cohvera-code in Odoo. De verbindingstest controleert protocol, Enterprise-editie, bedrijfscode én bedrijfsnummer.
 
-Alle huidige hoofdprojecten uit de Portal-projectselectie van het gekozen bedrijf worden meegenomen. Historische Plenion-projecten buiten de huidige selectie en onderliggende brondocumenten worden niet opnieuw geëxporteerd. In Odoo moet een bestaand project expliciet **Synchroniseren met Cohvera** aangevinkt hebben om nieuw naar de Portal te komen. Een door de Portal aangemaakt Odoo-project krijgt dit vinkje automatisch.
+Odoo geeft bij ieder projectantwoord de bedrijfscode en het bedrijfsnummer terug; de Portal weigert afwijkende antwoorden vóór opslag. Databasevoorwaarden verbinden iedere projectkoppeling met hetzelfde bedrijf als het project en de Odoo-verbinding. Dezelfde Odoo-bestemming kan niet aan twee Portal-bedrijven worden toegewezen. Een gekoppeld Odoo-project kan niet naar een ander bedrijf worden verplaatst; een gedeeld Odoo-project zonder bedrijf kan niet worden aangevinkt.
 
-De koppeling schrijft niet terug naar Plenion of Teamleader. Hun volgende import kan eigen bronvelden opnieuw actualiseren. De Portal houdt die bronvelden gescheiden van de gedeelde projectvelden. Controleer bij wijzigingen door andere koppelingen de resultaten; verschillen aan hetzelfde gedeelde veld worden als conflict behandeld.
+In **Projecten** staan het Odoo-bedrijf en het gekoppelde Odoo-projectnummer bij het project. Ook de project-API voor andere modules geeft de bedrijfsidentiteit mee. Bestaande Portal-rechten blijven bepalen welke bedrijven een gebruiker mag bekijken. Bij ‘Alle bedrijven’ worden alleen projecten van toegestane bedrijven gecombineerd, met hun eigen bedrijfslabel.
 
-## Installeren
+## Projectvelden en selectie
 
-1. Installeer `connectors/odoo/cohvera_connector` als Odoo 20-add-on op een testkopie. Voeg de bovenliggende map toe aan het Odoo-addons-pad, herstart Odoo, werk de applijst bij en installeer **Cohvera Portal Connector**. De hosting moet eigen add-ons en JSON-2 API-toegang ondersteunen.
-2. Stel in Odoo bij elk te koppelen bedrijf de **Cohvera-bedrijfscode** in: bijvoorbeeld `TOMME`, `WARCO` of `QHOME`. Selecteer voor elk Portal-bedrijf het juiste numerieke Odoo-bedrijfsnummer. De integratie controleert beide.
-3. Maak een afzonderlijke Odoo-integratiegebruiker. Geef die lees-, aanmaak- en schrijfrechten op de gewenste projecten, toegang tot de juiste bedrijven en de groep **Cohvera Portal-synchronisatie**. Maak voor deze gebruiker een API-sleutel aan. Ken alleen de benodigde bedrijfs- en projectrechten toe; het add-on gebruikt geen verhoogde rechten voor projectmutaties.
-4. Stel op de Portal-server `ODOO_URL=https://odoo.cohvera.be` en `ODOO_TOKEN_ENCRYPTION_KEY` in. De sleutel is 32 willekeurige bytes als 64 hextekens, bijvoorbeeld via `openssl rand -hex 32`. Bewaar hem stabiel, samen met een beveiligde back-up. De API-sleutels worden met AES-256-GCM in de database versleuteld.
-5. Bouw en start de Portal met de gebruikelijke deployment. Voer de nieuwe Prisma-migratie uit via de bestaande migratieservice (`prisma migrate deploy`). De Docker-configuratie geeft de nieuwe instellingen door aan de API.
-6. Open **Tools & Middleware → Odoo-connector**, selecteer het bedrijf en vul de Odoo-databasenaam, het Odoo-bedrijfsnummer en de API-sleutel in. De browser ontvangt de opgeslagen sleutel nooit terug. Alleen een Portal-beheerder kan verbindingen en automatische synchronisatie instellen.
-7. Test de verbinding, voer een **Proefcontrole** uit en bekijk de projectresultaten in het log. Die proefcontrole schrijft geen projecten of koppelingen, maar bewaart wel een controlelog.
-8. Voer een handmatige synchronisatie uit op de testkopie. Controleer naam en één datumwijziging in beide richtingen, een gelijktijdige wijziging, twee achtereenvolgende synchronisaties en de scheiding tussen bedrijven. Zet daarna desgewenst automatisch synchroniseren aan: elke 15 minuten, ook als het scherm gesloten is.
+Naam gebruikt `project.project.name`. Klantnaam, verantwoordelijke, projectstatus en einddatum gebruiken `cohvera_customer`, `cohvera_owner`, `cohvera_status` en `cohvera_due_date`. Alle vijf velden worden in beide richtingen uitgewisseld. De Cohvera-velden zijn zichtbaar op het tabblad **Cohvera Portal** van een Odoo-project.
 
-Voer dezelfde controles uit voordat de productieverbinding wordt geactiveerd. De databasenaam en het Odoo-bedrijfsnummer kunnen na het ontstaan van projectkoppelingen niet via het scherm worden veranderd. Een andere omgeving of het aanpassen van `ODOO_URL` vereist een gecontroleerde migratie van de koppelingen. Gebruik altijd afzonderlijke Portal-databases en sleutels voor test en productie.
+Odoo-klantrecords, gebruikers, projectfasen en standaard planningsdatums worden niet automatisch uit namen afgeleid; daarvoor zijn afzonderlijke mappings nodig. Taken, documenten, orders, facturen en bronstatusgeschiedenis vallen buiten deze eerste adapter.
+
+De huidige hoofdprojecten uit de Portal-projectselectie van het gekozen bedrijf worden meegenomen. Historische Plenion-projecten buiten die selectie en onderliggende brondocumenten worden niet opnieuw geëxporteerd. Een bestaand Odoo-project komt alleen nieuw naar de Portal als **Synchroniseren met Cohvera** is aangevinkt. Door de Portal aangemaakte Odoo-projecten krijgen dit vinkje automatisch.
+
+Bestaande Portal-ID's en Plenion-/Teamleader-bronidentiteiten blijven behouden. Nieuwe Odoo-projecten krijgen een stabiele Portal-identiteit met bron `ODOO`. Er wordt niet teruggeschreven naar Plenion of Teamleader.
+
+## Installeren en testen
+
+1. Installeer de map `cohvera_connector` uit [de aparte repository, tag v0.2.0](https://github.com/Cohvera/odoo-connector/tree/v0.2.0) op een Odoo 20 Enterprise-testkopie. Voeg de bovenliggende map toe aan het addons-pad, herstart Odoo, werk de applijst bij en installeer **Cohvera Portal Enterprise Connector**. De add-on vereist `project` en `web_enterprise`; de hosting moet eigen add-ons en JSON-2 API-toegang ondersteunen.
+2. Selecteer in Odoo bij de bedrijfsinstellingen respectievelijk `WARCO`, `QHOME` en `TOMME` als **Cohvera-bedrijfscode**. Iedere code mag aan één Odoo-bedrijf worden toegewezen. Noteer de echte numerieke bedrijfsnummers.
+3. Maak een afzonderlijke integratiegebruiker met toegang tot de juiste bedrijven, lees-/aanmaak-/schrijfrechten voor de gewenste projecten en de groep **Cohvera Portal-synchronisatie**. Maak een API-sleutel aan. Eigen gebruikers per bedrijf zijn mogelijk; een gebruiker met toegang tot alle drie bedrijven wordt per aanvraag tot één bedrijf beperkt.
+4. Stel op de Portal-server `ODOO_URL=https://odoo.cohvera.be` en `ODOO_TOKEN_ENCRYPTION_KEY` in. De sleutel is 32 willekeurige bytes als 64 hextekens, bijvoorbeeld via `openssl rand -hex 32`. Bewaar die stabiel met een beveiligde back-up. API-sleutels worden met AES-256-GCM in de database versleuteld.
+5. Bouw en start de Portal via de gebruikelijke deployment. Voer de nieuwe Prisma-migraties uit via de migratieservice (`prisma migrate deploy`). De Docker-configuratie geeft de nieuwe instellingen door aan de API.
+6. Open **Tools & Middleware → Odoo Enterprise**, kies een bedrijf en vul de database, het eigen Odoo-bedrijfsnummer en de API-sleutel in. Alleen een Portal-beheerder kan verbindingen en automatische synchronisatie instellen. De browser ontvangt de opgeslagen sleutel nooit terug.
+7. Test de verbinding en voer een **Proefcontrole** uit. Die schrijft geen projectgegevens of koppelingen, maar bewaart een controlelog met maximaal de eerste 100 projectresultaten.
+8. Voer een handmatige synchronisatie uit op de testkopie. Controleer per bedrijf een wijziging in beide richtingen, een conflict en een herhaalde overdracht. Test ook bewust een verkeerd bedrijfsnummer: dat moet worden geweigerd. Activeer daarna desgewenst automatisch synchroniseren, elke 15 minuten.
+
+De productiedatabasenaam, drie juiste Odoo-bedrijfsnummers, hostingtoegang voor de add-on en de benodigde API-sleutels zijn nog nodig voor livegang. Deel API-sleutels via het verbindingsscherm, niet in de chat of GitHub. Test en productie gebruiken afzonderlijke Portal-databases en sleutels.
+
+De bestemming kan na het ontstaan van projectkoppelingen niet via het scherm worden veranderd. Een gewijzigd serveradres wordt ook vóór verzending van credentials geweigerd. Een andere omgeving of het herbestemmen van een bedrijfsrecord vereist een gecontroleerde migratie. Bestaande foutieve of dubbele toewijzingen laten de nieuwe databasevoorwaarden bewust niet passeren: herstel zulke gegevens voordat de migratie wordt uitgerold.
 
 ## Conflicten en herstel
 
-De synchronisatie vergelijkt voor elk veld de vorige bevestigde waarde met de huidige Portal- en Odoo-waarde. Wijzigingen aan verschillende velden worden samengevoegd. Gelijke wijzigingen zijn veilig bij herhaling. Als hetzelfde veld aan beide kanten verschillend is gewijzigd, wordt het gehele project overgeslagen en als conflict getoond. Maak de waarden op beide plaatsen gelijk en synchroniseer opnieuw om het conflict op te lossen.
+De synchronisatie vergelijkt per veld de vorige bevestigde waarde met de huidige Portal- en Odoo-waarde. Wijzigingen aan verschillende velden worden samengevoegd. Gelijke wijzigingen zijn veilig bij herhaling. Als hetzelfde veld verschillend is gewijzigd, wordt het gehele project overgeslagen en als conflict getoond. Maak de waarden op beide plaatsen gelijk en synchroniseer opnieuw om het conflict op te lossen.
 
-Odoo verwerkt vergelijken en schrijven in één transactie met een projectslot. Een unieke bedrijf/projectcode voorkomt duplicaten, ook bij het opnieuw proberen na een verloren antwoord. De Portal controleert na de Odoo-aanroep of het lokale project ondertussen gewijzigd is; de vorige vergelijkingsbasis blijft dan behouden voor herstel bij de volgende poging.
+Odoo verwerkt vergelijken en schrijven in één transactie met een projectslot. Een unieke bedrijf/projectcode voorkomt duplicaten bij het opnieuw proberen na een verloren antwoord. Na het Odoo-antwoord controleert de Portal of het lokale project ondertussen is gewijzigd en of de synchronisatie nog de juiste lease heeft, voordat de snapshot wordt bevestigd.
 
-Een run is geen enkele transactie over beide systemen: reeds bevestigde projecten blijven behouden wanneer een later project mislukt. Fouten en conflicten tellen niet als een volledig geslaagde synchronisatie. Per poging worden maximaal de eerste 100 projectresultaten in het log bewaard; de verwerking zelf is niet tot 100 projecten beperkt. De synchronisatie vernieuwt tijdens de verwerking een exclusieve lease. Daardoor kunnen grote selecties doorlopen zonder tijdslimiet die steeds dezelfde eerste projecten opnieuw verwerkt. Na een procesherstart verloopt de lease uiterlijk na 15 minuten en gebruikt de volgende poging opnieuw de bestaande projectcodes. Odoo-kandidaten worden per 100 opgehaald.
+Een run is geen enkele transactie over beide systemen. Reeds bevestigde projecten blijven behouden wanneer een later project mislukt. Fouten en conflicten tellen niet als een volledig geslaagde synchronisatie. De lease wordt tijdens verwerking vernieuwd; na een procesherstart verloopt die uiterlijk na 15 minuten. Odoo-kandidaten worden per 100 opgehaald.
 
-Verwijderingen, archivering en het uitzetten van het Odoo-vinkje verwijderen geen projecten in de andere toepassing. Ontbrekende of ontoegankelijke gekoppelde Odoo-projecten geven een fout en worden niet stilzwijgend opnieuw aangemaakt. Gelijknamige bestaande projecten worden niet automatisch gekoppeld; controleer dit vóór de eerste overdracht om functionele duplicaten te vermijden. De vaste codes voorkomen duplicaten door herhaalde overdrachten.
+Verwijderingen, archivering en het uitzetten van het Odoo-vinkje verwijderen geen projecten in de andere toepassing. Ontbrekende of ontoegankelijke gekoppelde Odoo-projecten worden niet stilzwijgend opnieuw aangemaakt. Gelijknamige bestaande projecten worden niet automatisch gekoppeld; controleer dit vóór de eerste overdracht. De vaste codes voorkomen duplicaten door herhaalde overdrachten.
 
 ## Hergebruik vanuit andere modules
 
-`OdooMiddleware.client(companyCode)` levert dezelfde centrale, bedrijfgebonden `OdooClient` op. Andere servermodules kunnen die gebruiken met `client.call(model, method, parameters)`. De transportlaag voegt JSON-2-authenticatie, de database en het toegestane Odoo-bedrijf toe. Geef nooit een door de browser gekozen model of methode rechtstreeks door; een moduleadapter bepaalt zijn toegestane bewerkingen en controleert eerst de module- en bedrijfsrechten.
+`OdooMiddleware.client(companyCode)` levert een centrale bedrijfgebonden `OdooClient` voor servermodules. `client.call(model, method, parameters)` voegt JSON-2-authenticatie, database en het toegestane Odoo-bedrijf toe. Een moduleadapter controleert eerst de module- en bedrijfsrechten en bepaalt zelf de toegestane bewerkingen en bedrijfsfilters. Geef geen door de browser gekozen model of methode rechtstreeks door.
 
-Elke volgende adapter, bijvoorbeeld voor werkbonnen, klantrecords of orders, krijgt eigen veldmappings, vaste recordidentiteiten, transacties en conflictregels. De gedeelde verbinding is hiervoor beschikbaar; deze eerste release synchroniseert uitsluitend de hierboven beschreven projectvelden. Zakelijke acties zoals het boeken van facturen worden niet automatisch geactiveerd.
+De project-API geeft aanvullend `odoo: {companyCode, odooCompanyId, remoteId}` terug wanneer een project gekoppeld is. Een module moet de bedrijfsidentiteit bewaren bij buitenlandse recordreferenties; hetzelfde numerieke recordnummer op zichzelf is geen algemene bedrijfsreferentie.
+
+Volgende adapters, bijvoorbeeld werkbonnen, klantrecords of orders, krijgen eigen mappings, vaste recordidentiteiten, transacties en conflictregels. De gedeelde verbinding is beschikbaar; deze release synchroniseert uitsluitend de beschreven projectvelden. Zakelijke acties zoals facturen boeken worden niet automatisch geactiveerd.
 
 ## Validatie
 
-- 13 Node-tests: transport, versleuteling, foutafscherming, bedrijfscontext, antwoordvalidatie en synchronisatieverloop met vervangende opslag.
-- 8 Python-tests: driewegvergelijking, gelijktijdige wijzigingen, herhaalde overdracht en het leegmaken van datums.
-- Typecontrole van API en web; de productieversie van het web bouwt succesvol (met bestaande CSS-waarschuwingen).
-- Volledige lokale suites: 142 API-tests geslaagd, 3 bestaande omgevingstests overgeslagen; 89 schermtests geslaagd.
-- Aanvullende installatie- en transactietests voor de add-on staan in `cohvera_connector/tests`. Voer die uit in een echte Odoo 20-testdatabase; de lokale werkruimte bevat geen draaiende Odoo-/PostgreSQL-installatie.
+De lokale API-suite slaagt met 146 tests; 3 bestaande omgevingstests en 4 nieuwe PostgreSQL-integratietests worden lokaal overgeslagen zonder testdatabase. Alle 90 schermtests slagen. De aparte Odoo-repository heeft 10 unit-tests voor conflicten en bedrijfsgrenzen, plus syntax-/XML-controles. API en web worden gecontroleerd op types en de webproductieversie wordt gebouwd.
 
-Live installatie, echte API-rechten, database-migratie en volledige heen-en-terugsynchronisatie moeten nog op de testomgeving worden gecontroleerd. De databasenaam, het Odoo-bedrijfsnummer, hostingtoegang voor de add-on en een API-sleutel zijn daarvoor nodig. Deel de API-sleutel via het verbindingsscherm, niet in de chat.
+Portal-CI schakelt `ODOO_DATABASE_TESTS=1` in na de migraties en test met echte PostgreSQL-voorwaarden dat dubbele Odoo-bedrijfstoewijzing, een verkeerde bedrijfscode/ID-combinatie, een projectkoppeling naar een ander bedrijf en het verplaatsen van een gekoppeld project worden geweigerd.
 
-## Technische bronnen
+De Odoo-repository bevat daarnaast installatietests voor een echte Odoo 20 Enterprise-testdatabase. Die vereisen de Enterprise-runtime en zijn niet door de lokale unit-tests vervangen. Echte Odoo-installatie, API-rechten en volledige productie-overdracht moeten nog op de doelomgeving worden gecontroleerd.
 
-- [Odoo 20 JSON-2 API](https://www.odoo.com/documentation/20.0/developer/reference/external_api.html)
-- [Odoo 20 ORM en toegangscontrole](https://www.odoo.com/documentation/20.0/developer/reference/backend/orm.html)
-- [Odoo 20 projectformulier](https://github.com/odoo/odoo/blob/20.0/addons/project/views/project_project_views.xml)
+Bronnen: [Odoo 20 JSON-2 API](https://www.odoo.com/documentation/20.0/developer/reference/external_api.html) en [het protocol van de connector](https://github.com/Cohvera/odoo-connector/blob/v0.2.0/docs/protocol.md).

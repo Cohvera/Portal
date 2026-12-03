@@ -9,6 +9,8 @@ datasource db {
 
 model OdooConnection {
   companyCode String @id
+  companyId String @unique
+  company Company @relation(fields:[companyCode,companyId], references:[code,id], onDelete:Cascade)
   origin String
   database String
   odooCompanyId Int
@@ -22,16 +24,21 @@ model OdooConnection {
   lastError String?
   links OdooProjectLink[]
   runs OdooSyncRun[]
+  @@unique([origin, database, odooCompanyId])
+  @@unique([companyCode, companyId])
 }
 
 model OdooProjectLink {
   companyCode String
-  projectId String
+  companyId String
+  projectId String @unique
+  project Project @relation(fields:[projectId,companyId], references:[id,companyId], onDelete:Cascade)
   remoteId Int?
   baseline Json?
   issue String?
-  connection OdooConnection @relation(fields:[companyCode], references:[companyCode], onDelete:Cascade)
+  connection OdooConnection @relation(fields:[companyCode,companyId], references:[companyCode,companyId], onDelete:Cascade)
   @@id([companyCode, projectId])
+  @@unique([projectId, companyId])
   @@unique([companyCode, remoteId])
 }
 
@@ -72,11 +79,13 @@ model Company {
   strategyActions StrategyAction[]
   tvBoard       TvBoard?
   projects      Project[]
+  odooConnection OdooConnection?
   memberships   CompanyMembership[]
   pluginLinks   CompanyPlugin[]
   notifications Notification[]
   auditLogs     AuditLog[]
   inspections   Inspection[]
+  @@unique([code,id])
 }
 
 model User {
@@ -235,6 +244,8 @@ model Project {
   @@unique([companyId, externalSource, externalId])
   tasks       ProjectTask[]
   @@index([companyId])
+  @@unique([id,companyId])
+  odooLink OdooProjectLink?
 }
 
 model ProjectTask {

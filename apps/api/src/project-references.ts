@@ -13,6 +13,7 @@ import type {
   ProjectReferenceV1,
 } from "@cohvera/contracts";
 const fields = {
+  odooLink:{select:{companyCode:true,remoteId:true,connection:{select:{odooCompanyId:true}}}},
   id: true,
   name: true,
   owner: true,
@@ -31,8 +32,9 @@ function projectReference(project: {
   externalId: string | null;
   externalSource: string | null;
   sourceExtraFields: unknown;
+  odooLink?:{companyCode:string;remoteId:number|null;connection:{odooCompanyId:number}}|null;
 }, companyCode: string): ProjectReferenceV1 {
-  const {externalId, externalSource, sourceExtraFields, ...fields} = project;
+  const {externalId, externalSource, sourceExtraFields, odooLink, ...fields} = project;
   const extra = sourceExtraFields && typeof sourceExtraFields === "object" && !Array.isArray(sourceExtraFields)
     ? sourceExtraFields as Record<string, unknown> : {};
   const reference = externalSource === "TEAMLEADER" && typeof extra.reference === "string"
@@ -40,6 +42,7 @@ function projectReference(project: {
   return {
     ...fields,
     companyCode,
+    ...(odooLink?{odoo:{companyCode:odooLink.companyCode,odooCompanyId:odooLink.connection.odooCompanyId,remoteId:odooLink.remoteId}}:{}),
     reference: reference?.trim().slice(0, 100) || null,
     street: typeof extra.A_Adres === "string" ? extra.A_Adres.trim().slice(0, 200) || null : null,
   };

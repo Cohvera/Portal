@@ -1,13 +1,15 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Inject,Injectable,Logger,OnModuleDestroy,OnModuleInit,Param,Post} from '@nestjs/common';
 import {createHash,randomUUID} from 'node:crypto';
 import {prisma} from '@cohvera/database';
+import {isOdooCompany,odooCompanies,odooProtocol,type OdooCompanyIdentity} from '@cohvera/contracts';
 import {membership,portalAdmin} from '../auth/context';
 import {currentProjectListWhere} from '../project-visibility';
 import {encryptionKey,OdooClient,OdooError,odooOrigin,seal,unseal} from './odoo-client';
-import {parseExchange,parseSnapshot,snapshot} from './odoo-projects';
+import {assertRemoteCompany,parseExchange,parseSnapshot,snapshot} from './odoo-projects';
 const INTERVAL=15*60000,LEASE=15*60000;
 const idle=(now:Date)=>({OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]});
 const safeError=(e:unknown)=>e instanceof OdooError?e.message:'Synchronisatie onderbroken. Controleer configuratie en database. Reeds bevestigde projecten blijven behouden; opnieuw proberen is veilig.';
+function supported(code:string){if(!isOdooCompany(code))throw new BadRequestException('Odoo Enterprise is ingericht voor Warco, Q-Home en Tomme. Selecteer een van deze bedrijven.');}
 
 @Injectable()
 export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
@@ -20,17 +22,20 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
     if(this.checking)return;
     this.checking=true;
     try{
-      const rows=await prisma.odooConnection.findMany({where:{enabled:true,testedAt:{not:null},nextSyncAt:{lte:new Date()},...idle(new Date())},select:{companyCode:true}});
+      const rows=await prisma.odooConnection.findMany({where:{companyCode:{in:Object.keys(odooCompanies)},enabled:true,testedAt:{not:null},nextSyncAt:{lte:new Date()},...idle(new Date())},select:{companyCode:true}});
       for(const row of rows)await this.start(row.companyCode,false,true);
     }catch{this.logger.warn('Odoo-planner kon niet controleren. Controleer de database en migraties.');}
     finally{this.checking=false;}
   }
   async client(code:string){
-    const row=await prisma.odooConnection.findUniqueOrThrow({where:{companyCode:code}});
+    supported(code);
+    const row=await prisma.odooConnection.findUniqueOrThrow({where:{companyCode:code},include:{company:{select:{code:true,isActive:true}}}});
+    if(row.company.code!==code||!row.company.isActive)throw new OdooError('De Odoo-verbinding hoort niet bij dit actieve Portal-bedrijf.');
     if(row.origin!==odooOrigin())throw new OdooError('Het Odoo-serveradres is gewijzigd. Migreer de verbinding voordat je opnieuw synchroniseert.');
     return new OdooClient({database:row.database,companyId:row.odooCompanyId,apiKey:unseal(row.apiKey)});
   }
   async start(code:string,preview:boolean,automatic=false){
+    supported(code);
     const company=await prisma.company.findUnique({where:{code},select:{isActive:true}});
     if(!company?.isActive)throw new BadRequestException('Bedrijf is niet actief.');
     const now=new Date(),leaseId=randomUUID();
@@ -51,6 +56,9 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
       const run=await prisma.odooSyncRun.create({data:{companyCode:code,preview}});runId=run.id;
       const client=await this.client(code);
       const company=await prisma.company.findUniqueOrThrow({where:{code}});
+      const connection=await prisma.odooConnection.findUniqueOrThrow({where:{companyCode:code}});
+      if(connection.companyId!==company.id)throw new OdooError('De Odoo-verbinding hoort bij een ander Portal-bedrijf.');
+      const expected={code,id:connection.odooCompanyId};
       const check=async(db:Pick<typeof prisma,'odooConnection'>=prisma)=>{
         const now=new Date();
         const renewed=await db.odooConnection.updateMany({where:{companyCode:code,leaseId,leaseUntil:{gt:now}},data:{leaseUntil:new Date(now.getTime()+LEASE)}});
@@ -60,10 +68,11 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
       let after=0;
       while(true){
         await check();
-        const rows=await client.call<{id:number;data:unknown}[]>('project.project','cohvera_candidates',{company_code:code,after_id:after});
+        const rows=await client.call<{company:OdooCompanyIdentity;id:number;data:unknown}[]>('project.project','cohvera_candidates',{company_code:code,after_id:after});
         if(!Array.isArray(rows)||rows.length>100)throw new OdooError('Ongeldige Odoo-projectselectie.');
         if(!rows.length)break;
         for(const row of rows){
+          assertRemoteCompany(row.company,expected);
           if(!Number.isSafeInteger(row.id)||row.id<=after)throw new OdooError('Ongeldige Odoo-projectvolgorde.');
           after=row.id;const data=parseSnapshot(row.data);
           detail(data.name,'Odoo → Portal: nieuw project');
@@ -73,7 +82,7 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
             await check(tx);
             const p=await tx.project.upsert({where:{companyId_externalSource_externalId:{companyId:company.id,externalSource:'ODOO',externalId:String(row.id)}},
               create:{id,companyId:company.id,externalSource:'ODOO',externalId:String(row.id),...data,dueDate:data.dueDate?new Date(data.dueDate):null},update:{}});
-            await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,projectId:p.id,remoteId:row.id,baseline:data},update:{}});
+            await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,companyId:company.id,projectId:p.id,remoteId:row.id,baseline:data},update:{}});
           });
         }
       }
@@ -82,14 +91,15 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
         await check();
         const link=await prisma.odooProjectLink.findUnique({where:{companyCode_projectId:{companyCode:code,projectId:p.id}}});
         const local=snapshot(p);
-        const result=parseExchange(await client.call('project.project','cohvera_exchange',{company_code:code,portal_id:p.id,remote_id:link?.remoteId??null,data:local,base:link?.baseline??null,dry_run:preview}));
+        if(p.companyId!==company.id||(link&&link.companyId!==company.id))throw new OdooError('Project en Odoo-koppeling horen niet bij hetzelfde Portal-bedrijf.');
+        const result=parseExchange(await client.call('project.project','cohvera_exchange',{company_code:code,portal_id:p.id,remote_id:link?.remoteId??null,data:local,base:link?.baseline??null,dry_run:preview}),expected);
         if(result.state==='conflict')conflicts++;
         detail(p.name,result.state==='conflict'?'Conflict':result.state==='created'?'Portal → Odoo: nieuw project':JSON.stringify(local)!==JSON.stringify(result.data)?'Odoo → Portal: gewijzigd':result.state==='updated'?'Portal → Odoo: gewijzigd':'Ongewijzigd',result.conflicts);
         if(preview){processed++;continue;}
         if(result.state==='conflict'){
           await prisma.$transaction(async tx=>{
             await check(tx);
-            await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,projectId:p.id,remoteId:result.id,issue:`Conflicterende velden: ${result.conflicts.join(', ')}. Maak de waarden aan beide kanten gelijk en synchroniseer opnieuw.`},update:{issue:`Conflicterende velden: ${result.conflicts.join(', ')}. Maak de waarden aan beide kanten gelijk en synchroniseer opnieuw.`}});
+            await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,companyId:company.id,projectId:p.id,remoteId:result.id,issue:`Conflicterende velden: ${result.conflicts.join(', ')}. Maak de waarden aan beide kanten gelijk en synchroniseer opnieuw.`},update:{issue:`Conflicterende velden: ${result.conflicts.join(', ')}. Maak de waarden aan beide kanten gelijk en synchroniseer opnieuw.`}});
           });
           continue;
         }
@@ -99,7 +109,7 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
           // Compare-and-set protects edits made in Portal while the Odoo request was in flight.
           const updated=await tx.project.updateMany({where:{id:p.id,companyId:company.id,...local,dueDate:p.dueDate},data:{...result.data,dueDate:result.data.dueDate?new Date(result.data.dueDate):null}});
           if(!updated.count)throw new OdooError('Een project is tijdens synchroniseren gewijzigd. Start opnieuw; de wijziging blijft behouden.');
-          await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,projectId:p.id,remoteId:result.id,baseline:result.data},update:{remoteId:result.id,baseline:result.data,issue:null}});
+          await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,companyId:company.id,projectId:p.id,remoteId:result.id,baseline:result.data},update:{remoteId:result.id,baseline:result.data,issue:null}});
         });
         processed++;
       }
@@ -118,7 +128,7 @@ export class OdooController {
   constructor(@Inject(OdooMiddleware) private readonly middleware:OdooMiddleware){}
   @Get()
   async status(@Param('companyCode')code:string){
-    membership(code,'projects.read');
+    membership(code,'projects.read');supported(code);
     let configured=true,url='Ongeldige serverconfiguratie';
     try{url=odooOrigin();encryptionKey();}catch{configured=false;}
     const [row,runs,issues]=await Promise.all([
@@ -126,33 +136,35 @@ export class OdooController {
       prisma.odooSyncRun.findMany({where:{companyCode:code},orderBy:{startedAt:'desc'},take:20}),
       prisma.odooProjectLink.findMany({where:{companyCode:code,issue:{not:null}},select:{projectId:true,remoteId:true,issue:true},take:100}),
     ]);
-    return {configured,url,connection:row,running:!!row?.leaseUntil&&row.leaseUntil>new Date(),runs,issues};
+    return {configured,url,edition:'enterprise',company:{code,name:isOdooCompany(code)?odooCompanies[code]:code},connection:row,running:!!row?.leaseUntil&&row.leaseUntil>new Date(),runs,issues};
   }
   @Post('configure')
   async configure(@Param('companyCode')code:string,@Body()body:unknown){
-    membership(code,'projects.manage');portalAdmin();
+    membership(code,'projects.manage');portalAdmin();supported(code);
     const b=body as {database?:unknown;companyId?:unknown;apiKey?:unknown};
     if(!b||typeof b.database!=='string'||!/^[A-Za-z0-9_.-]{1,128}$/.test(b.database)||!Number.isSafeInteger(b.companyId)||Number(b.companyId)<1||typeof b.apiKey!=='string'||b.apiKey.length>4096||/[\r\n]/.test(b.apiKey))throw new BadRequestException('Controleer databasenaam, Odoo-bedrijfsnummer en API-sleutel.');
     return prisma.$transaction(async tx=>{
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${code}), 2061203)`;
+      const company=await tx.company.findUniqueOrThrow({where:{code}});
       const row=await tx.odooConnection.findUnique({where:{companyCode:code}});
       if(row?.leaseUntil&&row.leaseUntil>new Date())throw new ConflictException('Wacht tot de synchronisatie klaar is.');
       if(row&&(row.origin!==odooOrigin()||row.database!==b.database||row.odooCompanyId!==b.companyId)&&await tx.odooProjectLink.count({where:{companyCode:code}}))throw new ConflictException('Er bestaan projectkoppelingen. Een ander Odoo-adres, database of bedrijf vereist een gecontroleerde migratie.');
       if(!b.apiKey&&!row)throw new BadRequestException('Vul de Odoo-API-sleutel in.');
-      const data={origin:odooOrigin(),database:b.database as string,odooCompanyId:Number(b.companyId),...(b.apiKey?{apiKey:seal(b.apiKey as string)}:{}),enabled:false,testedAt:null,nextSyncAt:null};
+      const data={companyId:company.id,origin:odooOrigin(),database:b.database as string,odooCompanyId:Number(b.companyId),...(b.apiKey?{apiKey:seal(b.apiKey as string)}:{}),enabled:false,testedAt:null,nextSyncAt:null};
       await tx.odooConnection.upsert({where:{companyCode:code},create:{...data,companyCode:code,apiKey:data.apiKey??''},update:data});
       return {saved:true};
-    });
+    }).catch((e:unknown)=>{if((e as {code?:string})?.code==='P2002')throw new ConflictException('Dit Odoo-bedrijf is al aan een ander Portal-bedrijf gekoppeld. Warco, Q-Home en Tomme moeten elk hun eigen Odoo-bedrijfsnummer gebruiken.');throw e;});
   }
   @Post('test')
   async test(@Param('companyCode')code:string){
-    membership(code,'projects.manage');portalAdmin();
+    membership(code,'projects.manage');portalAdmin();supported(code);
     const row=await prisma.odooConnection.findUnique({where:{companyCode:code}});
     if(!row)throw new BadRequestException('Sla eerst de verbinding op.');
     try{
       const client=await this.middleware.client(code);
-      const result=await client.call<{protocol:number}>('project.project','cohvera_capabilities',{company_code:code});
-      if(result.protocol!==1)throw new OdooError('Installeer de bijbehorende Cohvera Odoo-uitbreiding (protocol 1).');
+      const result=await client.call<{protocol:number;edition:string;company:OdooCompanyIdentity}>('project.project','cohvera_capabilities',{company_code:code});
+      if(result.protocol!==odooProtocol||result.edition!=='enterprise')throw new OdooError('Installeer de Cohvera-uitbreiding voor Odoo 20 Enterprise (protocol 2).');
+      assertRemoteCompany(result.company,{code,id:row.odooCompanyId});
       const saved=await prisma.odooConnection.updateMany({where:{companyCode:code,origin:row.origin,apiKey:row.apiKey,database:row.database,odooCompanyId:row.odooCompanyId,...idle(new Date())},data:{testedAt:new Date(),lastError:null}});
       if(!saved.count)throw new OdooError('Instellingen zijn gewijzigd of er loopt een synchronisatie. Test opnieuw.');
       return {connected:true};
@@ -164,7 +176,7 @@ export class OdooController {
   async sync(@Param('companyCode')code:string){membership(code,'projects.manage');return this.middleware.start(code,false);}
   @Post('automatic')
   async automatic(@Param('companyCode')code:string,@Body()body:{enabled?:unknown}){
-    membership(code,'projects.manage');portalAdmin();
+    membership(code,'projects.manage');portalAdmin();supported(code);
     if(typeof body?.enabled!=='boolean')throw new BadRequestException('Kies aan of uit.');
     const saved=await prisma.odooConnection.updateMany({where:{companyCode:code,...(body.enabled?{testedAt:{not:null}}:{})},data:{enabled:body.enabled,nextSyncAt:body.enabled?new Date():null}});
     if(!saved.count)throw new BadRequestException('Test eerst de verbinding.');

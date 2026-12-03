@@ -1,4 +1,9 @@
 import {OdooError} from './odoo-client';
+import type {OdooCompanyIdentity} from '@cohvera/contracts';
+export function assertRemoteCompany(value:unknown,expected:OdooCompanyIdentity):asserts value is OdooCompanyIdentity {
+  const company=value as OdooCompanyIdentity;
+  if(!company||company.code!==expected.code||company.id!==expected.id)throw new OdooError('Odoo gaf projectgegevens van een ander bedrijf terug. De overdracht is gestopt.');
+}
 export const projectFields=['name','customer','owner','status','dueDate'] as const;
 export type Snapshot={name:string;customer:string;owner:string;status:string;dueDate:string|null};
 export function snapshot(p:{name:string;customer:string;owner:string;status:string;dueDate:Date|null}):Snapshot {
@@ -14,9 +19,10 @@ export function parseSnapshot(value:unknown):Snapshot {
   }
   return Object.fromEntries(projectFields.map(f=>[f,row[f]])) as Snapshot;
 }
-export type Exchange={id:number|null;state:'created'|'updated'|'unchanged'|'conflict';data:Snapshot;conflicts:string[]};
-export function parseExchange(value:unknown):Exchange {
+export type Exchange={company:OdooCompanyIdentity;id:number|null;state:'created'|'updated'|'unchanged'|'conflict';data:Snapshot;conflicts:string[]};
+export function parseExchange(value:unknown,expected:OdooCompanyIdentity):Exchange {
   const row=value as Exchange;
   if(!row||!['created','updated','unchanged','conflict'].includes(row.state)||!(row.id===null||Number.isSafeInteger(row.id)&&row.id>0)||!Array.isArray(row.conflicts)||!row.conflicts.every(f=>projectFields.includes(f as typeof projectFields[number])))throw new OdooError('Ongeldig Odoo-synchronisatieresultaat.');
+  assertRemoteCompany(row.company,expected);
   return {...row,data:parseSnapshot(row.data)};
 }

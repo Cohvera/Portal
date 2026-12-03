@@ -24,6 +24,7 @@ jobs:
       DATABASE_URL: postgresql://cohvera:cohvera@localhost:5432/cohvera
       AUTH_MODE: development
       WEB_URL: http://localhost:3000
+      ODOO_DATABASE_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -44,10 +45,6 @@ jobs:
         run: pnpm typecheck
       - name: Test
         run: pnpm test
-      - name: Odoo conflict merge and add-on syntax
-        run: |
-          python3 connectors/odoo/test_merge.py
-          python3 -m compileall -q connectors/odoo/cohvera_connector
       - name: Sales and company scope regressions
         run: pnpm test:sales
       - name: Source status history and reader import

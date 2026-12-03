@@ -1,4 +1,6 @@
 "use client";
+import {OdooProjectBadge} from './OdooProjectBadge';
+import {isOdooCompany} from '@cohvera/contracts';
 import {ALL_COMPANIES} from "../../lib/project-companies";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -145,6 +147,7 @@ export default function ProjectsPage() {
           {plenion.stale && " De bronstand is ouder dan 24 uur; bestaande projecten blijven beschikbaar."}
         </div>
       )}
+      {isOdooCompany(companyCode)&&can("projects.read")&&<p className="muted"><Link href="/tools/middleware/odoo">Odoo Enterprise · koppeling voor {companies.find(c=>c.code===companyCode)?.name||companyCode} beheren →</Link></p>}
       <ProjectStatusHelp />
       <RecentClosedProjects key={companyCode} companyCode={companyCode} projects={projects} />
       {error && (
@@ -218,7 +221,7 @@ export default function ProjectsPage() {
               </label>
               <label>Bron
                 <select value={filters.source} onChange={event => setFilters(current => ({...current,source:event.target.value}))}>
-                  <option value="">Alle bronnen</option><option value="PLENION">Plenion</option><option value="TEAMLEADER">Teamleader</option><option value="PORTAL">Handmatig in portaal</option>
+                  <option value="">Alle bronnen</option><option value="PLENION">Plenion</option><option value="TEAMLEADER">Teamleader</option><option value="ODOO">Odoo Enterprise</option><option value="PORTAL">Handmatig in portaal</option>
                 </select>
               </label>
             </div>
@@ -240,12 +243,12 @@ export default function ProjectsPage() {
                   <thead><tr><th scope="col">Project / klant</th><th scope="col">Status</th><th scope="col">Administratief afgesloten</th><th scope="col">Deadline</th><th scope="col">Verantwoordelijke</th><th scope="col">Bron</th><th scope="col"><span className="projects-visually-hidden">Acties</span></th></tr></thead>
                   <tbody>{filteredProjects.map(p => (
                     <tr key={p.id}>
-                      <td>{companyCode === ALL_COMPANIES && <span className="projects-source-badge">{p.companyName}</span>}<strong className="projects-project-name">{p.name}</strong>{p.customer && <span className="projects-customer">{p.customer}</span>}<span className="projects-date"><span>{projectDateLabel(p)}</span>{projectDate(p) ? <time dateTime={projectDate(p)!}>{formatProjectDate(projectDate(p))}</time> : <span className="muted">Niet bekend</span>}</span>{p.externalSource === "PLENION" && <PlenionProjectDetails project={p} />}</td>
+                      <td>{companyCode === ALL_COMPANIES && <span className="projects-source-badge">{p.companyName}</span>}<strong className="projects-project-name">{p.name}</strong>{p.customer && <span className="projects-customer">{p.customer}</span>}<span className="projects-date"><span>{projectDateLabel(p)}</span>{projectDate(p) ? <time dateTime={projectDate(p)!}>{formatProjectDate(projectDate(p))}</time> : <span className="muted">Niet bekend</span>}</span><OdooProjectBadge project={p}/>{p.externalSource === "PLENION" && <PlenionProjectDetails project={p} />}</td>
                       <td><span className="project-status"><span style={{backgroundColor:p.externalSource === "PLENION" ? (projectScope(p) === "closed" ? "#16834b" : "#2563eb") : p.statusColor || projectStatuses[p.status]}} />{projectStatus(p)}</span>{p.externalSource === "PLENION" && <span className="projects-customer">{projectExplanation(p)}</span>}</td>
                       <td>{projectScope(p) === "unknown" ? <span className="muted">Nog niet bevestigd</span> : <label className="projects-closed-flag"><input type="checkbox" checked={projectScope(p) === "closed"} disabled aria-label={`${p.name}: afgesloten volgens ${p.externalSource === "PLENION" ? "Plenion" : "portaalstatus"}`} />{projectScope(p) === "closed" ? "Ja" : "Nee"}</label>}</td>
                       <td>{formatProjectDate(p.externalSource === "PLENION" ? p.sourceDates?.deadline : p.dueDate)}</td>
                       <td><span className={!p.owner.trim() ? "muted" : ""}>{p.owner || "Nog toe te wijzen"}</span></td>
-                      <td><span className="projects-source-badge">{p.externalSource === "PLENION" ? "Plenion" : p.externalSource === "TEAMLEADER" ? "Teamleader" : "Portaal"}</span>{p.externalId && <span className="projects-customer">{p.externalSource === "TEAMLEADER" ? p.sourceExtraFields?.reference || p.externalId : p.externalId}</span>}</td>
+                      <td><span className="projects-source-badge">{p.externalSource === "PLENION" ? "Plenion" : p.externalSource === "TEAMLEADER" ? "Teamleader" : p.externalSource === "ODOO" ? "Odoo Enterprise" : "Portaal"}</span>{p.externalId && <span className="projects-customer">{p.externalSource === "TEAMLEADER" ? p.sourceExtraFields?.reference || p.externalId : p.externalId}</span>}</td>
                       <td>{companyCode === ALL_COMPANIES ? <button className="project-edit" onClick={()=>selectCompany(p.companyCode!)}>Open bedrijf</button> : <button className="project-edit" disabled={busy || !writable} aria-label={`${p.name} bewerken`} onClick={() => open(p)}>Bewerken</button>}
                         {writable && p.externalSource == null && p.externalId == null && p.sourceRecordId == null && <button className="project-edit" disabled={busy || p.tasks.length>0} title={p.tasks.length ? "Verplaats of verwijder eerst de gekoppelde taken" : "Handmatig project verwijderen"} aria-label={`${p.name} verwijderen`} onClick={()=>removeProject(p)}>Verwijderen</button>}
                       </td>

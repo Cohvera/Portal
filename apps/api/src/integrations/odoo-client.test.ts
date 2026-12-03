@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {OdooClient,odooOrigin,seal,unseal} from './odoo-client';
-import {parseExchange,parseSnapshot} from './odoo-projects';
+import {assertRemoteCompany,parseExchange,parseSnapshot} from './odoo-projects';
 const data={name:'Project',customer:'Klant',owner:'Remko',status:'Actief',dueDate:null};
 test('JSON-2 uses fixed server origin, credentials and company scope',async()=>{
  const send:typeof fetch=async(url,init)=>{
@@ -47,7 +47,7 @@ test('origin rejects credentials, HTTP and paths',()=>{
 test('remote snapshots and outcomes must satisfy the contract before local mutation',()=>{
  assert.deepEqual(parseSnapshot({...data,unexpected:'ignored'}),data);
  for(const bad of [{...data,name:''},{...data,dueDate:'2026-02-31'},{...data,dueDate:'garbage'},{...data,owner:3}])assert.throws(()=>parseSnapshot(bad));
- assert.throws(()=>parseExchange({id:-1,state:'updated',data,conflicts:[]}));
- assert.throws(()=>parseExchange({id:1,state:'updated',data,conflicts:['apiKey']}));
- assert.equal(parseExchange({id:1,state:'unchanged',data,conflicts:[]}).id,1);
+ assert.throws(()=>parseExchange({company:{id:7,code:'TOMME'},id:-1,state:'updated',data,conflicts:[]},{id:7,code:'TOMME'}));
+ assert.throws(()=>parseExchange({company:{id:7,code:'TOMME'},id:1,state:'updated',data,conflicts:['apiKey']},{id:7,code:'TOMME'}));
+ assert.equal(parseExchange({company:{id:7,code:'TOMME'},id:1,state:'unchanged',data,conflicts:[]},{id:7,code:'TOMME'}).id,1);
 });
