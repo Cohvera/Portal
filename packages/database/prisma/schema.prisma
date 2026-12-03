@@ -7,6 +7,48 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model OdooConnection {
+  companyCode String @id
+  origin String
+  database String
+  odooCompanyId Int
+  apiKey String
+  enabled Boolean @default(false)
+  testedAt DateTime?
+  nextSyncAt DateTime?
+  leaseId String?
+  leaseUntil DateTime?
+  lastSuccessAt DateTime?
+  lastError String?
+  links OdooProjectLink[]
+  runs OdooSyncRun[]
+}
+
+model OdooProjectLink {
+  companyCode String
+  projectId String
+  remoteId Int?
+  baseline Json?
+  issue String?
+  connection OdooConnection @relation(fields:[companyCode], references:[companyCode], onDelete:Cascade)
+  @@id([companyCode, projectId])
+  @@unique([companyCode, remoteId])
+}
+
+model OdooSyncRun {
+  id String @id @default(cuid())
+  companyCode String
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  preview Boolean
+  processed Int @default(0)
+  conflicts Int @default(0)
+  error String?
+  details Json?
+  connection OdooConnection @relation(fields:[companyCode], references:[companyCode], onDelete:Cascade)
+  @@index([companyCode, startedAt])
+}
+
 enum PluginState {
   ACTIVE
   DISABLED

@@ -44,6 +44,10 @@ jobs:
         run: pnpm typecheck
       - name: Test
         run: pnpm test
+      - name: Odoo conflict merge and add-on syntax
+        run: |
+          python3 connectors/odoo/test_merge.py
+          python3 -m compileall -q connectors/odoo/cohvera_connector
       - name: Sales and company scope regressions
         run: pnpm test:sales
       - name: Source status history and reader import
