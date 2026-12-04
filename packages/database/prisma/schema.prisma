@@ -7,6 +7,55 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model OdooConnection {
+  companyCode String @id
+  companyId String @unique
+  company Company @relation(fields:[companyCode,companyId], references:[code,id], onDelete:Cascade)
+  origin String
+  database String
+  odooCompanyId Int
+  apiKey String
+  enabled Boolean @default(false)
+  testedAt DateTime?
+  nextSyncAt DateTime?
+  leaseId String?
+  leaseUntil DateTime?
+  lastSuccessAt DateTime?
+  lastError String?
+  links OdooProjectLink[]
+  runs OdooSyncRun[]
+  @@unique([origin, database, odooCompanyId])
+  @@unique([companyCode, companyId])
+}
+
+model OdooProjectLink {
+  companyCode String
+  companyId String
+  projectId String @unique
+  project Project @relation(fields:[projectId,companyId], references:[id,companyId], onDelete:Cascade)
+  remoteId Int?
+  baseline Json?
+  issue String?
+  connection OdooConnection @relation(fields:[companyCode,companyId], references:[companyCode,companyId], onDelete:Cascade)
+  @@id([companyCode, projectId])
+  @@unique([projectId, companyId])
+  @@unique([companyCode, remoteId])
+}
+
+model OdooSyncRun {
+  id String @id @default(cuid())
+  companyCode String
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  preview Boolean
+  processed Int @default(0)
+  conflicts Int @default(0)
+  error String?
+  details Json?
+  connection OdooConnection @relation(fields:[companyCode], references:[companyCode], onDelete:Cascade)
+  @@index([companyCode, startedAt])
+}
+
 enum PluginState {
   ACTIVE
   DISABLED
@@ -30,11 +79,13 @@ model Company {
   strategyActions StrategyAction[]
   tvBoard       TvBoard?
   projects      Project[]
+  odooConnection OdooConnection?
   memberships   CompanyMembership[]
   pluginLinks   CompanyPlugin[]
   notifications Notification[]
   auditLogs     AuditLog[]
   inspections   Inspection[]
+  @@unique([code,id])
 }
 
 model User {
@@ -193,6 +244,8 @@ model Project {
   @@unique([companyId, externalSource, externalId])
   tasks       ProjectTask[]
   @@index([companyId])
+  @@unique([id,companyId])
+  odooLink OdooProjectLink?
 }
 
 model ProjectTask {

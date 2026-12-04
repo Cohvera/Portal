@@ -25,3 +25,4 @@ export * from "./inspections";
 export * from "./projects";
 export * from "./processes";
 export * from "./strategy";
+export * from "./odoo";

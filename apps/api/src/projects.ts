@@ -57,7 +57,8 @@ export class ProjectsController {
   }
   @Get("projects")
   async projects(@Param("companyCode") companyCode: string) {
-    return prisma.project.findMany({where: await currentProjectListWhere(companyCode), include: {sourceStatusEvents: {orderBy: [{observedAt: "asc"}, {id: "asc"}]}, tasks: {orderBy: {createdAt: "desc"}}}, orderBy: {name: "asc"}});
+    const rows=await prisma.project.findMany({where: await currentProjectListWhere(companyCode), include: {company:{select:{code:true,name:true}},odooLink:{select:{companyCode:true,remoteId:true,issue:true,connection:{select:{odooCompanyId:true}}}},sourceStatusEvents: {orderBy: [{observedAt: "asc"}, {id: "asc"}]}, tasks: {orderBy: {createdAt: "desc"}}}, orderBy: {name: "asc"}});
+    return rows.map(({company,...project})=>({...project,companyCode:company.code,companyName:company.name}));
   }
   @Get("projects/updates")
   async updates(@Param("companyCode") companyCode:string) {

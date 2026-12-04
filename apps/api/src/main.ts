@@ -1,4 +1,5 @@
 import {TeamleaderDirectController, TeamleaderScheduler} from "./integrations/teamleader-direct";
+import {OdooController,OdooMiddleware} from "./integrations/odoo";
 import {TeamleaderImportController} from "./integrations/teamleader";
 import {QboxMonitorController} from "./integrations/qbox-monitor";
 import "reflect-metadata";
@@ -404,9 +405,9 @@ class AppController {
 }
 
 @Module({
-  providers: [TeamleaderScheduler],
+  providers: [TeamleaderScheduler,OdooMiddleware],
   controllers: [
-    TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController,
+    OdooController, TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController,
     AuthController,
     AccountsController,
     InspectionsController,
