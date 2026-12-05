@@ -14,6 +14,7 @@ import { verifyWarehouseKey } from "./warehouse-key";
 import { verifyServiceToken } from "./service";
 import { ProjectReferencesController } from "../project-references";
 import { prisma } from "@cohvera/database";
+import { isMcpPath, mcpAccess } from "../mcp/auth";
 const publicPaths = new Set([
   "/health",
   "/auth/config",
@@ -27,6 +28,10 @@ export class PortalGuard implements CanActivate {
     const req = exec.switchToHttp().getRequest<Request>();
     const path = req.path.replace(/\/$/, "") || "/";
     if (publicAuthPath(path)) return true;
+    if (isMcpPath(path)) {
+      if (!mcpAccess.getStore()) throw new UnauthorizedException("Een persoonlijke MCP-sleutel is vereist.");
+      return true;
+    }
     if (req.headers["x-teamleader-key"] !== undefined || exec.getClass() === TeamleaderImportController) {
       if (req.headers.authorization !== undefined || req.headers["x-qbox-key"] !== undefined || req.headers["x-warehouse-key"] !== undefined) throw new UnauthorizedException("Gebruik één authenticatiemethode.");
       verifyTeamleaderKey(req.headers["x-teamleader-key"]);

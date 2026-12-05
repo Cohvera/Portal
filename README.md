@@ -259,3 +259,9 @@ Kolomkeuze vereist migratie `20261023120000_qbox_columns` en reader 3.2. Deploy 
 De reader behoudt koppelvelden, statussen, datums en bestaande projectselectie. Geselecteerde extra waarden worden bewaard en getoond bij hoofdprojecten en documenten, zonder lokale beheervelden te overschrijven. Uitvinken verwijdert deze extra bronwaarden bij de volgende volledige import; het wijzigt HFSQL niet. Configuratiefouten verhinderen een nieuwe upload. De toegepaste revisie wordt na een geslaagde upload lokaal bewaard en bij de volgende configuratie-opvraag bevestigd; de weergave kan één syncinterval achterlopen. Gedetailleerde installatie-/rollbackinformatie staat in qbox-connector `plenion/server/HFSQL_COLUMNS.md`.
 
 Reader 3.3 ondersteunt daarnaast hoofdprojectfilters voor statuscodes en UITWIP via Middleware, met migratie `20261023130000_qbox_filters`. De statuslijst komt uit de PRS-lookup van het betreffende bedrijf. Beide criteria worden met EN gecombineerd; alle documenten van een geselecteerd hoofdproject blijven behouden. De standaard is geen filter. Een geselecteerde export moet dezelfde keuze/configuratieversie dragen als Portal; oude of afwijkende exports worden geweigerd. Een smallere selectie verbergt dossiers uit de actuele importlijst zonder records/taken te verwijderen. De bestaande UI- en TV-filters blijven apart gelden.
+
+## MCP voor AI-assistenten
+
+De portal heeft een beveiligde MCP-server voor projecten, taken, offertes,
+offerte-KPI's, keuringen en andere modules. Gebruikers beheren persoonlijke
+toegangssleutels via **AI-koppelingen**. Zie [verbinden en beheren](docs/mcp.md).
