@@ -1,8 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {OdooClient,odooOrigin,seal,unseal} from './odoo-client';
-import {assertRemoteCompany,parseExchange,parseSnapshot} from './odoo-projects';
+import {assertRemoteCompany,parseExchange,parseSnapshot,snapshot} from './odoo-projects';
 const data={name:'Project',customer:'Klant',owner:'Remko',status:'Actief',dueDate:null};
+test('outbound project status is the visible Plenion or Teamleader source status',()=>{
+ for(const externalSource of ['PLENION','TEAMLEADER']){
+  const project={...data,externalSource,sourceStatusLabel:'07 - In uitvoering'};
+  assert.equal(snapshot(project).status,'07 - In uitvoering');
+  assert.equal(snapshot(project,false).status,'Actief');
+ }
+ assert.equal(snapshot({...data,externalSource:'ODOO',sourceStatusLabel:'ignored'}).status,'Actief');
+});
 test('JSON-2 uses fixed server origin, credentials and company scope',async()=>{
  const send:typeof fetch=async(url,init)=>{
   assert.equal(String(url),'https://odoo.cohvera.be/json/2/project.project/cohvera_exchange');

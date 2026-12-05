@@ -77,6 +77,22 @@ test('a project link from another Portal company stops before calling Odoo',()=>
 test('new Portal project uses stable ID and null baseline for idempotent remote creation',()=>fixture(async s=>{
  s.link=null;await s.run();assert.equal(s.remoteWrites[0].portal_id,'p1');assert.equal(s.remoteWrites[0].base,null);assert.equal(s.remoteWrites[0].remote_id,null);
 }));
+test('source labels go to Odoo while local fields and source ownership are preserved',()=>fixture(async s=>{
+ s.project.externalSource='PLENION';s.project.sourceStatusLabel='02 - Offerte';s.remoteData={...base,status:'02 - Offerte'};
+ await s.run();
+ assert.equal(s.remoteWrites[0].data.status,'02 - Offerte');assert.equal(s.remoteWrites[0].status_readonly,true);
+ assert.equal(s.localWrites[0].where.status,'Actief');assert.equal(s.localWrites[0].where.sourceStatusLabel,'02 - Offerte');
+ assert.equal(s.localWrites[0].data.status,'Actief');assert.equal(s.localWrites[0].data.sourceStatusLabel,undefined);
+ assert.equal(s.links[0].update.baseline.status,'02 - Offerte');
+}));
+test('an Odoo response cannot override a protected Teamleader status even if addon misbehaves',()=>fixture(async s=>{
+ s.project.externalSource='TEAMLEADER';s.project.sourceStatusLabel='In uitvoering';s.remoteData={...base,status:'Gepauzeerd'};
+ await s.run();assert.equal(s.localWrites.length,0);assert.equal(s.links.length,0);assert.match(s.runs[0].error,/bronstatus/);
+}));
+test('Odoo and local Portal statuses are still bidirectional',()=>fixture(async s=>{
+ s.project.externalSource='ODOO';s.remoteData={...base,status:'Wacht op klant'};
+ await s.run();assert.equal(s.remoteWrites[0].status_readonly,false);assert.equal(s.localWrites[0].data.status,'Wacht op klant');
+}));
 test('direct Odoo endpoints deny readers, cross-company users and non-admin connection changes',async()=>{
  const ctx={mode:'development',roles:['Portal.User'],actor:{isActive:true,memberships:[{company:{code:'TOMME',isActive:true},role:{key:'viewer',permissions:[{permission:{key:'projects.read'}}]}}]}} as unknown as AuthContext;
  const controller=new OdooController({start:async()=>({accepted:true})} as any);

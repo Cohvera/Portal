@@ -1,3 +1,4 @@
+import {visibleProjectStatus} from './project-status';
 export type OverviewProject = {
   companyName?:string; companyCode?:string;
   sourceExtraFields?:Record<string,string|null>|null;
@@ -42,7 +43,7 @@ function matchesYear(p:OverviewProject,filters:ProjectFilters){
     : (!filters.yearFrom||year>=Number(filters.yearFrom))&&(!filters.yearTo||year<=Number(filters.yearTo));
 }
 export function projectStatus(p: OverviewProject) {
-  return ['PLENION', 'TEAMLEADER'].includes(p.externalSource || '') ? p.sourceStatusLabel || p.status : p.status;
+  return visibleProjectStatus(p);
 }
 export function projectStatusFilterValue(p:OverviewProject):string {
   const id=p.externalSource==='PLENION'?p.sourceExtraFields?.STAT:null;
