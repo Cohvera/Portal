@@ -3,6 +3,10 @@ import {OdooController,OdooMiddleware} from "./integrations/odoo";
 import {TeamleaderImportController} from "./integrations/teamleader";
 import {QboxMonitorController} from "./integrations/qbox-monitor";
 import "reflect-metadata";
+import { HttpException } from "@nestjs/common";
+import { McpController } from "./mcp/controller";
+import { McpTokensController } from "./mcp/tokens";
+import { authenticateMcp, isMcpPath, mcpAccess } from "./mcp/auth";
 import { TvController } from "./tv";
 import { QboxImportController, PlenionStatusController } from "./integrations/qbox";
 import { existsSync } from "node:fs";
@@ -407,6 +411,7 @@ class AppController {
 @Module({
   providers: [TeamleaderScheduler,OdooMiddleware],
   controllers: [
+    McpController, McpTokensController,
     OdooController, TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController,
     AuthController,
     AccountsController,
@@ -433,6 +438,16 @@ export async function configuredApp() {
   authMode();
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");
+    if (isMcpPath(req.path)) {
+      void authenticateMcp(req).then(access =>
+        mcpAccess.run(access, () => authContext.run(access.context, () => next())))
+        .catch(e => {
+          const status = e instanceof HttpException ? e.getStatus() : 503;
+          if (status === 401) res.setHeader("WWW-Authenticate", 'Bearer realm="cohvera-mcp"');
+          res.status(status).json({ message: e instanceof HttpException ? e.message : "MCP is tijdelijk niet beschikbaar." });
+        });
+      return;
+    }
     if (publicAuthPath(req.path.replace(/\/$/, ""))) return next();
     // Bearer requests are verified independently in the guard, never as a user session.
     if (req.headers["x-teamleader-key"] !== undefined || req.headers.authorization !== undefined || req.headers["x-warehouse-key"] !== undefined || req.headers["x-qbox-key"] !== undefined || req.path === "/integrations/qbox/plenion/projects") return next();

@@ -20,13 +20,15 @@
     "@cohvera/database": "workspace:*",
     "@cohvera/plugin-sdk": "workspace:*",
     "@cohvera/services": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "jose": "^6",
     "openid-client": "^6",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/express": "^5",

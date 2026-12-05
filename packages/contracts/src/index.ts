@@ -26,3 +26,5 @@ export * from "./projects";
 export * from "./processes";
 export * from "./strategy";
 export * from "./odoo";
+export * from "./portal-project";
+export * from "./sales-quotations";

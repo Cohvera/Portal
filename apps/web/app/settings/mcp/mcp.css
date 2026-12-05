@@ -1,0 +1,16 @@
+.mcp-settings { max-width: 1000px; }
+.mcp-settings > p { max-width: 75ch; }
+.mcp-card { border: 1px solid #dce3eb; border-radius: 12px; padding: 24px; margin: 20px 0; background: white; }
+.mcp-card h2 { margin-top: 0; }
+.mcp-card p { line-height: 1.6; }
+.mcp-code { display: block; padding: 14px; margin: 12px 0; border-radius: 6px; background: #f1f5f9; overflow-wrap: anywhere; user-select: all; }
+.mcp-form { display: grid; gap: 16px; max-width: 650px; }
+.mcp-form label { display: grid; gap: 6px; }
+.mcp-form input:not([type=checkbox]), .mcp-form select { width: 100%; padding: 10px; border: 1px solid #94a3b8; border-radius: 6px; }
+.mcp-form .mcp-check { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.mcp-form fieldset { border: 1px solid #dce3eb; border-radius: 6px; padding: 12px; }
+.mcp-secret { margin-top: 24px; padding: 16px; border: 1px solid #0284c7; border-radius: 6px; }
+.mcp-tokens { list-style: none; padding: 0; }
+.mcp-tokens li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid #dce3eb; }
+.mcp-tokens li p { margin: 5px 0; }
+@media (max-width: 600px) { .mcp-card { padding: 16px; } .mcp-tokens li { align-items: flex-start; flex-direction: column; } }

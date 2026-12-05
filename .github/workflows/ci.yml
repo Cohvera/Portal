@@ -25,6 +25,7 @@ jobs:
       AUTH_MODE: development
       WEB_URL: http://localhost:3000
       ODOO_DATABASE_TESTS: '1'
+      MCP_DATABASE_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

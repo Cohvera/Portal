@@ -148,6 +148,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     ...(can("tasks.read") ? [{ href: "/tasks", name: "Mijn taken" }] : []),
     ...coefHubs.map((h) => ({ href: `/hubs/${h.slug}`, name: h.name })),
     { href: "/tools", name: "Tools & Solutions" },
+    { href: "/settings/mcp", name: "AI-koppelingen" },
     ...(can("notifications.read")
       ? [{ href: "/#notifications", name: "Notificaties" }]
       : []),
@@ -260,7 +261,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <div className="portal-content">
-          {companyCode === ALL_COMPANIES && !supportsAllCompanies(pathname) && !pathname.startsWith("/admin/") ? <main className="main"><h1>Selecteer een bedrijf</h1><p>Alle bedrijven is beschikbaar bij Projecten, Operations Hub en Performance Hub (Sales). Kies voor dit onderdeel een afzonderlijk bedrijf.</p><Link href="/projects">Alle projecten bekijken</Link></main> : denied ? (
+          {companyCode === ALL_COMPANIES && !supportsAllCompanies(pathname) && !pathname.startsWith("/admin/") && pathname !== "/settings/mcp" ? <main className="main"><h1>Selecteer een bedrijf</h1><p>Alle bedrijven is beschikbaar bij Projecten, Operations Hub en Performance Hub (Sales). Kies voor dit onderdeel een afzonderlijk bedrijf.</p><Link href="/projects">Alle projecten bekijken</Link></main> : denied ? (
             <main className="main">
               <h1>Geen toegang</h1>
               <p>Je rol geeft geen toegang tot dit onderdeel.</p>
