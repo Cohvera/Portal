@@ -32,12 +32,12 @@ function taskInput(body: unknown) {
   return {title, description, assignee, status, priority, dueDate};
 }
 
-function projectInput(body: unknown) {
+function projectInput(body: unknown, existingOdooStatus?:string) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new BadRequestException("Ongeldig project.");
   const b = body as Record<string, unknown>;
   if (typeof b.name !== "string" || !b.name.trim() || b.name.length > 200) throw new BadRequestException("Vul een titel in van maximaal 200 tekens.");
   if (typeof b.owner !== "string" || !b.owner.trim() || b.owner.length > 100) throw new BadRequestException("Kies een verantwoordelijke.");
-  if (typeof b.status !== "string" || !["Gepland", "Actief", "Gepauzeerd", "Afgerond"].includes(b.status)) throw new BadRequestException("Kies een geldige status.");
+  if (typeof b.status !== "string" || (!['Gepland','Actief','Gepauzeerd','Afgerond'].includes(b.status) && b.status!==existingOdooStatus)) throw new BadRequestException("Kies een geldige status.");
   if (typeof b.statusColor !== "string" || !/^#[0-9a-f]{6}$/i.test(b.statusColor)) throw new BadRequestException("Kies een geldige statuskleur.");
   let dueDate: Date | null = null;
   if (b.dueDate !== null && b.dueDate !== undefined && b.dueDate !== "") {
@@ -89,8 +89,8 @@ export class ProjectsController {
   }
   @Patch("projects/:projectId")
   async updateProject(@Param("companyCode") code: string, @Param("projectId") id: string, @Body() body: unknown) {
-    const data = projectInput(body);
-    await this.project(code, id);
+    const project=await this.project(code,id);
+    const data = projectInput(body,project.externalSource==='ODOO'?project.status:undefined);
     return prisma.project.update({where: {id}, data, include: {tasks: true}});
   }
   @Post("projects/:projectId/tasks")

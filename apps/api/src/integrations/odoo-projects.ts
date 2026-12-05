@@ -1,13 +1,13 @@
 import {OdooError} from './odoo-client';
-import type {OdooCompanyIdentity} from '@cohvera/contracts';
+import {visibleProjectStatus,type ProjectStatusSource,type OdooCompanyIdentity} from '@cohvera/contracts';
 export function assertRemoteCompany(value:unknown,expected:OdooCompanyIdentity):asserts value is OdooCompanyIdentity {
   const company=value as OdooCompanyIdentity;
   if(!company||company.code!==expected.code||company.id!==expected.id)throw new OdooError('Odoo gaf projectgegevens van een ander bedrijf terug. De overdracht is gestopt.');
 }
 export const projectFields=['name','customer','owner','status','dueDate'] as const;
 export type Snapshot={name:string;customer:string;owner:string;status:string;dueDate:string|null};
-export function snapshot(p:{name:string;customer:string;owner:string;status:string;dueDate:Date|null}):Snapshot {
-  return {name:p.name,customer:p.customer,owner:p.owner,status:p.status,dueDate:p.dueDate?.toISOString().slice(0,10)??null};
+export function snapshot(p:ProjectStatusSource&{name:string;customer:string;owner:string;dueDate:Date|null},useSourceStatus=true):Snapshot {
+  return {name:p.name,customer:p.customer,owner:p.owner,status:useSourceStatus?visibleProjectStatus(p):p.status,dueDate:p.dueDate?.toISOString().slice(0,10)??null};
 }
 export function parseSnapshot(value:unknown):Snapshot {
   if(!value||typeof value!=='object')throw new OdooError('Odoo-projectgegevens ontbreken.');
