@@ -315,9 +315,10 @@ export default function ProjectsPage() {
                   value={status}
                   onChange={(e) => {
                     setStatus(e.target.value);
-                    setColor(projectStatuses[e.target.value]);
+                    setColor(projectStatuses[e.target.value]||editing?.statusColor||'#2563eb');
                   }}
                 >
+                  {editing?.externalSource==='ODOO'&&editing.status&&!Object.prototype.hasOwnProperty.call(projectStatuses,editing.status)&&<option value={editing.status}>{editing.status}</option>}
                   {Object.keys(projectStatuses).map((s) => (
                     <option key={s}>{s}</option>
                   ))}
