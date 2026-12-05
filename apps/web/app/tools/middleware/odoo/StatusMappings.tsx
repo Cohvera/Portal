@@ -22,10 +22,10 @@ export function StatusMappings({base,manage,disabled,onSaved,onEditing}:{base:st
   }catch(e){setError(e instanceof Error?e.message:'Mapping opslaan is niet gelukt.');}finally{setBusy(false);}
  }
  const locked=disabled||busy||!manage;
- return <section className="card"><h2>Statusmapping naar Odoo</h2>
+ return <section className="card odoo-status-mapping"><h2>Statusmapping naar Odoo</h2>
   <p>Koppel de projectstatussen uit Plenion en Teamleader aan de Odoo-projectfasen van dit bedrijf. Verschillende bronstatussen mogen dezelfde Odoo-fase gebruiken. Er wordt niets teruggeschreven naar Plenion of Teamleader.</p>
   {error&&<p role="alert" className="alert">{error}</p>}{message&&<p role="status">{message}</p>}
-  <div className="qbox-actions"><button type="button" className="qbox-action qbox-action-secondary" disabled={disabled||busy||dirty} onClick={()=>void load()}>Bronstatussen en Odoo-fasen ophalen</button></div>
+  <div className="qbox-actions"><button type="button" className="qbox-action qbox-action-secondary" disabled={disabled||busy} onClick={()=>{setMessage('');void load();}}>{dirty?'Wijzigingen verwerpen en vernieuwen':'Bronstatussen en Odoo-fasen ophalen'}</button></div>
   {data&&<>
    <label>Fasen bepalen <select aria-label="Fasen bepalen" disabled={locked} value={data.mode} onChange={e=>{setData({...data,mode:e.target.value as OdooMappingOptions['mode']});setDirty(true);setMessage('');}}><option value="automatic">Automatisch op basis van statusnaam</option><option value="manual">Mijn mapping gebruiken</option></select></label>
    <p>{data.mode==='manual'?'De gekozen mapping bepaalt ook voor bestaande projecten de Odoo-fase, zelfs als die nu anders is. Een bronstatus zonder geldige mapping wordt overgeslagen en gemeld.':'De connector zoekt of maakt een Odoo-fase met dezelfde statusnaam. Afwijkende Odoo-fasen worden als conflict gemeld.'}</p>

@@ -7,6 +7,7 @@ import {request} from '../../../../lib/projects';
 import '../qbox/qbox.css';
 import {RunDetails,type RunDetail} from './RunDetails';
 import {StatusMappings} from './StatusMappings';
+import './odoo.css';
 type Status={configured:boolean;url:string;running:boolean;connection:null|{database:string;odooCompanyId:number;enabled:boolean;testedAt:string|null;lastSuccessAt:string|null;nextSyncAt:string|null;lastError:string|null};runs:{id:string;startedAt:string;finishedAt:string|null;preview:boolean;processed:number;conflicts:number;error:string|null;details:RunDetail[]|null}[];issues:{projectId:string;remoteId:number|null;issue:string}[]};
 const time=(v:string|null)=>v?new Date(v).toLocaleString('nl-BE'):'Nog niet beschikbaar';
 export default function OdooPage(){
