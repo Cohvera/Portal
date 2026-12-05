@@ -22,10 +22,25 @@ model OdooConnection {
   leaseUntil DateTime?
   lastSuccessAt DateTime?
   lastError String?
+  statusMappingMode String @default("automatic")
+  statusMappingRevision Int @default(0)
+  statusMappings OdooStatusMapping[]
   links OdooProjectLink[]
   runs OdooSyncRun[]
   @@unique([origin, database, odooCompanyId])
   @@unique([companyCode, companyId])
+}
+
+model OdooStatusMapping {
+  companyCode String
+  source String
+  sourceStatusKey String
+  sourceStatusLabel String
+  odooStageId Int
+  odooStageName String
+  updatedAt DateTime @updatedAt
+  connection OdooConnection @relation(fields:[companyCode], references:[companyCode], onDelete:Cascade)
+  @@id([companyCode,source,sourceStatusKey])
 }
 
 model OdooProjectLink {

@@ -33,3 +33,19 @@ test('database refuses moving a linked project across companies',{skip:!enabled}
  await tx.odooProjectLink.create({data:{companyCode:a.code,companyId:a.id,projectId:project.id,remoteId:41}});
  return tx.project.update({where:{id:project.id},data:{companyId:b.id}});
 },'P2003'));
+
+test('database refuses mapping without the matching company connection',{skip:!enabled},()=>rejectsConstraint(async tx=>{
+ const {b}=await fixture(tx);
+ return tx.odooStatusMapping.create({data:{companyCode:b.code,source:'PLENION',sourceStatusKey:'id:14',sourceStatusLabel:'Offerte',odooStageId:9,odooStageName:'To Do'}});
+},'P2003'));
+
+test('mapping identities are company scoped and allow many source statuses per phase',{skip:!enabled},async()=>{
+ await assert.rejects(prisma.$transaction(async tx=>{
+  const {a,b}=await fixture(tx);
+  await tx.odooConnection.create({data:{companyCode:b.code,companyId:b.id,origin:'https://isolation.invalid',database:randomUUID(),odooCompanyId:8,apiKey:'test-only'}});
+  for(const companyCode of [a.code,b.code])for(const id of [14,15])await tx.odooStatusMapping.create({data:{companyCode,source:'PLENION',sourceStatusKey:'id:'+id,sourceStatusLabel:'Status '+id,odooStageId:9,odooStageName:'To Do'}});
+  await tx.odooStatusMapping.deleteMany({where:{companyCode:a.code}});
+  assert.equal(await tx.odooStatusMapping.count({where:{companyCode:b.code}}),2);
+  throw new Error('rollback-mapping-test');
+ }),/rollback-mapping-test/);
+});
