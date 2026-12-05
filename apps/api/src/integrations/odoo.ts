@@ -6,6 +6,7 @@ import {membership,portalAdmin} from '../auth/context';
 import {currentProjectListWhere} from '../project-visibility';
 import {encryptionKey,OdooClient,OdooError,odooOrigin,seal,unseal} from './odoo-client';
 import {assertRemoteCompany,parseExchange,parseSnapshot,snapshot} from './odoo-projects';
+import {mappingKey,parseStageOptions,sourceStatusIdentity} from './odoo-mapping';
 const INTERVAL=15*60000,LEASE=15*60000;
 const idle=(now:Date)=>({OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]});
 const safeError=(e:unknown)=>e instanceof OdooError?e.message:'Synchronisatie onderbroken. Controleer configuratie en database. Reeds bevestigde projecten blijven behouden; opnieuw proberen is veilig.';
@@ -59,6 +60,16 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
       const connection=await prisma.odooConnection.findUniqueOrThrow({where:{companyCode:code}});
       if(connection.companyId!==company.id)throw new OdooError('De Odoo-verbinding hoort bij een ander Portal-bedrijf.');
       const expected={code,id:connection.odooCompanyId};
+      const manual=connection.statusMappingMode==='manual';
+      const mappings=manual?await prisma.odooStatusMapping.findMany({where:{companyCode:code}}):[];
+      const byStatus=new Map(mappings.map(m=>[mappingKey(m.source,m.sourceStatusKey),m.odooStageId]));
+      const available=new Map<number,{hasEmailTemplate:boolean}>();
+      if(manual){
+        const catalog=await client.call<{company:OdooCompanyIdentity;mappingSupported:boolean;stages:unknown}>('project.project','cohvera_stages',{company_code:code});
+        assertRemoteCompany(catalog.company,expected);
+        if(catalog.mappingSupported!==true)throw new OdooError('Werk de Odoo-connector bij naar v0.4.0 voor fasenmapping.');
+        for(const stage of parseStageOptions(catalog.stages,connection.odooCompanyId))available.set(stage.id,stage);
+      }
       const check=async(db:Pick<typeof prisma,'odooConnection'>=prisma)=>{
         const now=new Date();
         const renewed=await db.odooConnection.updateMany({where:{companyCode:code,leaseId,leaseUntil:{gt:now}},data:{leaseUntil:new Date(now.getTime()+LEASE)}});
@@ -93,10 +104,22 @@ export class OdooMiddleware implements OnModuleInit,OnModuleDestroy {
         const local=snapshot(p);
         if(p.companyId!==company.id||(link&&link.companyId!==company.id))throw new OdooError('Project en Odoo-koppeling horen niet bij hetzelfde Portal-bedrijf.');
         const statusReadonly=sourceOwnsProjectStatus(p);
-        const result=parseExchange(await client.call('project.project','cohvera_exchange',{company_code:code,portal_id:p.id,remote_id:link?.remoteId??null,data:local,base:link?.baseline??null,dry_run:preview,status_readonly:statusReadonly}),expected);
+        const identity=sourceStatusIdentity(p),mappedStageId=manual&&identity?byStatus.get(mappingKey(identity.source,identity.key)):undefined;
+        if(manual&&statusReadonly&&(!mappedStageId||!available.has(mappedStageId)||available.get(mappedStageId)!.hasEmailTemplate)){
+          const issue=`Geen beschikbare Odoo-fase gekoppeld aan ${p.externalSource}-status “${local.status}”. Stel de statusmapping in de Odoo-middleware in. Dit project is overgeslagen.`;
+          conflicts++;detail(p.name,issue);
+          if(!preview)await prisma.$transaction(async tx=>{
+            await check(tx);
+            await tx.odooProjectLink.upsert({where:{companyCode_projectId:{companyCode:code,projectId:p.id}},create:{companyCode:code,companyId:company.id,projectId:p.id,issue},update:{issue}});
+          });
+          continue;
+        }
+        const result=parseExchange(await client.call('project.project','cohvera_exchange',{company_code:code,portal_id:p.id,remote_id:link?.remoteId??null,data:local,base:link?.baseline??null,dry_run:preview,status_readonly:statusReadonly,...(mappedStageId?{mapped_stage_id:mappedStageId}:{})}),expected);
+        if(mappedStageId&&result.state!=='conflict'&&result.phase?.targetId!==mappedStageId)throw new OdooError('Odoo heeft de gekozen fasenmapping niet bevestigd. Controleer de connectorversie.');
         if(statusReadonly&&result.state!=='conflict'&&result.data.status!==local.status)throw new OdooError('Odoo mag de bronstatus van Plenion of Teamleader niet wijzigen. Werk de connector bij en controleer de statuskoppeling.');
         if(result.state==='conflict')conflicts++;
         detail(p.name,result.state==='conflict'?'Conflict':result.state==='created'?'Portal → Odoo: nieuw project':JSON.stringify(local)!==JSON.stringify(result.data)?'Odoo → Portal: gewijzigd':result.state==='updated'?'Portal → Odoo: gewijzigd':'Ongewijzigd',result.conflicts);
+        if(mappedStageId&&result.phase)detail(p.name,`Odoo-fase: ${result.phase.name||'Geen fase'} → ${result.phase.targetName} (bron: ${local.status})`);
         if(preview){processed++;continue;}
         if(result.state==='conflict'){
           const issue=statusReadonly&&result.conflicts.includes('status')
@@ -153,7 +176,7 @@ export class OdooController {
       const company=await tx.company.findUniqueOrThrow({where:{code}});
       const row=await tx.odooConnection.findUnique({where:{companyCode:code}});
       if(row?.leaseUntil&&row.leaseUntil>new Date())throw new ConflictException('Wacht tot de synchronisatie klaar is.');
-      if(row&&(row.origin!==odooOrigin()||row.database!==b.database||row.odooCompanyId!==b.companyId)&&await tx.odooProjectLink.count({where:{companyCode:code}}))throw new ConflictException('Er bestaan projectkoppelingen. Een ander Odoo-adres, database of bedrijf vereist een gecontroleerde migratie.');
+      if(row&&(row.origin!==odooOrigin()||row.database!==b.database||row.odooCompanyId!==b.companyId)&&(await tx.odooProjectLink.count({where:{companyCode:code}})||await tx.odooStatusMapping.count({where:{companyCode:code}})))throw new ConflictException('Er bestaan projectkoppelingen of fasenmappings. Een ander Odoo-adres, database of bedrijf vereist een gecontroleerde migratie.');
       if(!b.apiKey&&!row)throw new BadRequestException('Vul de Odoo-API-sleutel in.');
       const data={companyId:company.id,origin:odooOrigin(),database:b.database as string,odooCompanyId:Number(b.companyId),...(b.apiKey?{apiKey:seal(b.apiKey as string)}:{}),enabled:false,testedAt:null,nextSyncAt:null};
       await tx.odooConnection.upsert({where:{companyCode:code},create:{...data,companyCode:code,apiKey:data.apiKey??''},update:data});

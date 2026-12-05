@@ -13,7 +13,8 @@ async function fixture(work:(f:any)=>Promise<void>){
  replace(prisma,'$transaction',async(fn:any)=>fn(prisma));
  replace(prisma.company,'findUniqueOrThrow',async()=>({id:'company',code:'TOMME'}));
  replace(prisma.qboxImport,'findUnique',async()=>null);
- replace(prisma.odooConnection,'findUniqueOrThrow',async()=>({companyId:'company',odooCompanyId:7,leaseId:state.lease,leaseUntil:new Date(Date.now()+900000)}));
+ replace(prisma.odooConnection,'findUniqueOrThrow',async()=>({companyId:'company',odooCompanyId:7,leaseId:state.lease,leaseUntil:new Date(Date.now()+900000),statusMappingMode:state.mappingMode}));
+ replace(prisma.odooStatusMapping,'findMany',async(args:any)=>{assert.equal(args.where.companyCode,'TOMME');return state.mappings??[];});
  replace(prisma.odooConnection,'updateMany',async(args:any)=>{
   if(args.data.leaseUntil)return {count:state.lease===args.where.leaseId?1:0};
   state.connectionResult=args.data;return {count:1};
@@ -30,8 +31,9 @@ async function fixture(work:(f:any)=>Promise<void>){
  service.client=async()=>({call:async(model:string,method:string,args:any)=>{
   assert.equal(model,'project.project');assert.equal(args.company_code,'TOMME');
   if(method==='cohvera_candidates'){const rows=state.candidates;state.candidates=[];return rows;}
+  if(method==='cohvera_stages')return {company:state.identity,mappingSupported:true,stages:state.stages??[{id:9,name:'To Do',companyId:7,fold:false,hasEmailTemplate:false}]};
   state.remoteWrites.push(args);
-  return {company:state.identity,id:41,state:state.conflict?'conflict':'updated',data:state.remoteData,conflicts:state.conflict?['name']:[]};
+  return {company:state.identity,id:41,state:state.conflict?'conflict':'updated',data:state.remoteData,conflicts:state.conflict?['name']:[],...(args.mapped_stage_id?{phase:{id:1,name:'New',targetId:args.mapped_stage_id,targetName:'To Do'}}:{})};
  }}) as any;
  state.run=(preview=false)=>(service as any).run('TOMME','lease',preview);
  try{await work(state);}finally{for(const restore of restores.reverse())restore();}
@@ -92,6 +94,23 @@ test('an Odoo response cannot override a protected Teamleader status even if add
 test('Odoo and local Portal statuses are still bidirectional',()=>fixture(async s=>{
  s.project.externalSource='ODOO';s.remoteData={...base,status:'Wacht op klant'};
  await s.run();assert.equal(s.remoteWrites[0].status_readonly,false);assert.equal(s.localWrites[0].data.status,'Wacht op klant');
+}));
+test('manual source mapping sends selected phase ID with canonical source status',()=>fixture(async s=>{
+ s.mappingMode='manual';s.mappings=[{source:'PLENION',sourceStatusKey:'id:14',odooStageId:9}];
+ Object.assign(s.project,{externalSource:'PLENION',sourceStatusLabel:'Offerte',sourceStatusCode:'02',sourceExtraFields:{STAT:'14'}});
+ s.remoteData={...base,status:'Offerte'};await s.run();
+ assert.equal(s.remoteWrites[0].mapped_stage_id,9);assert.equal(s.remoteWrites[0].data.status,'Offerte');
+ assert.equal(s.remoteWrites[0].status_readonly,true);assert.equal(s.localWrites[0].data.status,'Actief');
+ assert.equal(s.runs[0].error,null);
+}));
+test('manual mode skips missing or unavailable source mapping before remote project calls',()=>fixture(async s=>{
+ s.mappingMode='manual';Object.assign(s.project,{externalSource:'PLENION',sourceStatusLabel:'Offerte',sourceStatusCode:'02',sourceExtraFields:{STAT:14}});
+ await s.run();assert.equal(s.remoteWrites.length,0);assert.equal(s.localWrites.length,0);assert.match(s.links[0].update.issue,/statusmapping/);
+ s.mappings=[{source:'PLENION',sourceStatusKey:'id:14',odooStageId:999}];await s.run();assert.equal(s.remoteWrites.length,0);
+}));
+test('manual preview leaves missing mapping issues and projects untouched',()=>fixture(async s=>{
+ s.mappingMode='manual';s.project.externalSource='TEAMLEADER';await s.run(true);
+ assert.equal(s.remoteWrites.length,0);assert.equal(s.links.length,0);assert.equal(s.localWrites.length,0);assert.equal(s.runs[0].conflicts,1);
 }));
 test('direct Odoo endpoints deny readers, cross-company users and non-admin connection changes',async()=>{
  const ctx={mode:'development',roles:['Portal.User'],actor:{isActive:true,memberships:[{company:{code:'TOMME',isActive:true},role:{key:'viewer',permissions:[{permission:{key:'projects.read'}}]}}]}} as unknown as AuthContext;

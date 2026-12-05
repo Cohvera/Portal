@@ -19,10 +19,11 @@ export function parseSnapshot(value:unknown):Snapshot {
   }
   return Object.fromEntries(projectFields.map(f=>[f,row[f]])) as Snapshot;
 }
-export type Exchange={company:OdooCompanyIdentity;id:number|null;state:'created'|'updated'|'unchanged'|'conflict';data:Snapshot;conflicts:string[]};
+export type Exchange={company:OdooCompanyIdentity;id:number|null;state:'created'|'updated'|'unchanged'|'conflict';data:Snapshot;conflicts:string[];phase?:{id:number|null;name:string;targetId:number|null;targetName:string}};
 export function parseExchange(value:unknown,expected:OdooCompanyIdentity):Exchange {
   const row=value as Exchange;
   if(!row||!['created','updated','unchanged','conflict'].includes(row.state)||!(row.id===null||Number.isSafeInteger(row.id)&&row.id>0)||!Array.isArray(row.conflicts)||!row.conflicts.every(f=>projectFields.includes(f as typeof projectFields[number])))throw new OdooError('Ongeldig Odoo-synchronisatieresultaat.');
   assertRemoteCompany(row.company,expected);
+  if(row.phase&&(!(row.phase.id===null||Number.isSafeInteger(row.phase.id)&&row.phase.id>0)||!(row.phase.targetId===null||Number.isSafeInteger(row.phase.targetId)&&row.phase.targetId>0)||typeof row.phase.name!=='string'||typeof row.phase.targetName!=='string'))throw new OdooError('Ongeldig Odoo-faseresultaat.');
   return {...row,data:parseSnapshot(row.data)};
 }
