@@ -1,3 +1,4 @@
+import {publishSmartHomeActivity} from "./integrations/smart-home-activity";
 import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,NotFoundException,Param,Put,Query} from "@nestjs/common";
 import {prisma,Prisma} from "@cohvera/database";
 import {currentActor,membership} from "./auth/context";
@@ -41,11 +42,11 @@ export class SmartHomeController{
   const company=await this.access(code,true),actor=currentActor(),input=dossierInput(body);
   const project=await prisma.project.findFirst({where:{id,companyId:company.id},select:{id:true}});
   if(!project)throw new NotFoundException("Project niet gevonden binnen dit bedrijf.");
-  try{return await prisma.$transaction(async tx=>{
+  try{const saved=await prisma.$transaction(async tx=>{
    if(input.version===0)await tx.smartHomeDossier.create({data:{projectId:id,data:input.data,updatedBy:actor.id}});
    else{const result=await tx.smartHomeDossier.updateMany({where:{projectId:id,version:input.version},data:{data:input.data,version:{increment:1},updatedBy:actor.id}});if(!result.count)throw new ConflictException("Dit dossier is intussen door iemand anders bewaard. Download een reservekopie en open het portalproject opnieuw.");}
    await tx.auditLog.create({data:{companyId:company.id,userId:actor.id,entityType:"smart-home-dossier",entityId:id,action:"smart-home.saved",metadata:{version:input.version+1}}});
    return tx.smartHomeDossier.findUniqueOrThrow({where:{projectId:id},select:{version:true,updatedAt:true}});
-  });}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002")throw new ConflictException("Dit dossier is intussen aangemaakt. Download een reservekopie en open het portalproject opnieuw.");throw e;}
+  });const odoo=await publishSmartHomeActivity(code,id,saved.version);return {...saved,odoo};}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002")throw new ConflictException("Dit dossier is intussen aangemaakt. Download een reservekopie en open het portalproject opnieuw.");throw e;}
  }
 }
