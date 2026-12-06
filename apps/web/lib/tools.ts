@@ -11,6 +11,10 @@ export type ToolModule = {
 };
 
 export const tools: ToolModule[] = [
+  {slug:"smart-home",name:"Smart Home · Fase 2 & 5",category:"Engineering",href:"/tools/smart-home",
+  description:"Projectdossier voor Loxone: integraties, uitvoeringsvoorbereiding, programmatie en klantenrapport.",
+  status:"MVP",actions:["Portalproject kiezen","Dossier & klantenrapport"],workflow:["Project kiezen","Fase 2","Fase 5","Klantenrapport"]},
+
   {
     slug: "plan-analysis", name: "Plananalyse", category: "Engineering", href: "/tools/plan-analysis",
     description: "Lees PDF-plannen lokaal uit, meet oppervlaktes en tel technische symbolen. Controleer de bron en exporteer je analyse.",

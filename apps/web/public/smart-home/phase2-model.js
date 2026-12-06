@@ -1,0 +1,44 @@
+export const categories={lighting:'Verlichting',control:'Sensoren en schakelaars',shutter:'Rolluiken',media:'Luidsprekers en netwerk',socket:'Stopcontacten',earth:'Aarding'};
+export const steps=[['intake','Fase 1 overnemen','Offerte, plannen en projectgegevens'],['points','Legplan','Eén centrale lijst met punten en kabels'],['circuits','Kringen & Trikker','Kabeltotalen en overdracht naar het schema'],['cabinet','Kastlayout','Onderdelen plaatsen op het kastraster'],['project','Integraties','Toestellen en de koppeling met Loxone'],['overview','Overzicht in Uplan','De tekening en versie vastleggen'],['drilling','Betonboringen','Alleen de punten waarvoor een boring nodig is'],['guides','Gidsen','De juiste instructies uit de kennisbank'],['dossier','Dossier samenstellen','Controleren en documenten downloaden']];
+export const uid=()=>crypto.randomUUID();
+export function newPoint(){return {id:uid(),label:'',floor:'',room:'',name:'',category:'lighting',cableType:'',length:'',circuitId:'',wago:'',notes:'',source:'',drill:false,diameter:'',depth:'',centering:'',quantity:'1'};}
+export function newCircuit(){return {id:uid(),ref:'',description:'',breaker:'',reserve:'',reserveType:''};}
+export function newPart(){return {id:uid(),label:'',name:'',width:'',row:'',start:'',millimeters:''};}
+export function newPhase2(){return {sources:[],points:[],circuits:[],cabinet:{variant:'SM7',parts:[]},external:{trikker:{url:'',version:'',checked:false},uplan:{url:'',version:'',checked:false}},drilling:'undecided',guides:[{id:'dhz',name:'DHZ Gids',url:'',version:'',include:true},{id:'aarding',name:'Aardingskit Q-HOME',url:'',version:'',include:true},{id:'tree',name:'Aansluiten raamcontacten en Tree-toetsen',url:'',version:'',include:true}]};}
+export const validUrl=s=>{try{return ['https:','http:'].includes(new URL(s).protocol)}catch{return false}};
+export const numeric=(s,min=0,max=1e6)=>s!==''&&Number.isFinite(Number(s))&&Number(s)>=min&&Number(s)<=max;
+export function pointErrors(p){const e=[];if(!p.label.trim())e.push('planlabel');if(!p.room.trim())e.push('ruimte');if(!p.name.trim())e.push('omschrijving');if(!p.cableType.trim())e.push('kabeltype');if(!numeric(p.length))e.push('kabellengte');return e;}
+export function cabinetErrors(p2){const e=[],occupied=new Set();for(const p of p2.cabinet.parts){if(p.millimeters!==''&&!numeric(p.millimeters,0.1))e.push((p.label||'Onderdeel')+': controleer de breedte in millimeters.');if(!p.label.trim()||!p.name.trim())e.push('Vul label en productnaam in.');const [row,start,width]=[p.row,p.start,p.width].map(Number);if(![row,start,width].every(Number.isInteger)||row<1||row>7||start<1||width<1||start+width-1>35){e.push((p.label||'Onderdeel')+': positie of breedte past niet in het raster.');continue;}for(let x=start;x<start+width;x++){const key=row+':'+x;if(occupied.has(key))e.push((p.label||'Onderdeel')+': overlapt een ander onderdeel.');occupied.add(key);}}return [...new Set(e)];}
+export function cableTotals(p2){
+ const groups=new Map();
+ for(const p of p2.points){const key=p.circuitId+'|'+p.cableType;if(!groups.has(key))groups.set(key,{circuitId:p.circuitId,cableType:p.cableType,length:0,missing:0,points:0,reserve:0});const g=groups.get(key);g.points++;if(numeric(p.length))g.length+=Number(p.length);else g.missing++;}
+ for(const c of p2.circuits){if(numeric(c.reserve)&&Number(c.reserve)>0){const key=c.id+'|'+c.reserveType;if(!groups.has(key))groups.set(key,{circuitId:c.id,cableType:c.reserveType,length:0,missing:0,points:0,reserve:0});groups.get(key).reserve=Number(c.reserve);}}
+ return [...groups.values()];
+}
+export function placeParts(parts){const result=structuredClone(parts);let row=1,start=1;for(const p of result){const w=Number(p.width);if(!Number.isInteger(w)||w<1||w>35)throw new Error('Vul eerst voor elk onderdeel een breedte van 1 tot 35 rastervakken in.');if(start+w-1>35){row++;start=1;}if(row>7)throw new Error('De onderdelen passen niet in het raster van 7 rijen. Er is niets verplaatst.');p.row=String(row);p.start=String(start);start+=w;}return result;}
+export function stageIssues(state,integrationErrors=[]){const p=state.phase2,o={intake:[],points:[],circuits:[],cabinet:[],project:integrationErrors.map(e=>e.text),overview:[],drilling:[],guides:[]};
+ if(!state.project.name.trim()||!state.project.author.trim())o.intake.push('Vul projectnaam en opsteller in.');if(!p.sources.length)o.intake.push('Leg minstens één fase 1-bron vast.');if(p.sources.some(s=>!s.name.trim()||!s.checked))o.intake.push('Controleer de bronversies en vink ze af.');
+ if(!p.points.length)o.points.push('Voeg de punten en kabeltrajecten uit fase 1 toe.');for(const x of p.points){const e=pointErrors(x);if(e.length)o.points.push((x.label||'Nieuw punt')+': ontbreekt '+e.join(', ')+'.');}
+ for(const [category,limit] of Object.entries({lighting:60,control:46,shutter:16,media:46,socket:12,earth:4}))if(p.points.filter(x=>x.category===category).length>limit)o.points.push(categories[category]+': het huidige Excel-sjabloon heeft ruimte voor '+limit+' punten.');
+ const labels=p.points.map(x=>x.label.trim().toLowerCase()).filter(Boolean);if(new Set(labels).size!==labels.length)o.points.push('Gebruik unieke planlabels per kabeltraject.');
+ if(!p.circuits.length)o.circuits.push('Leg de kringen vast.');if(p.circuits.some(c=>!c.ref.trim()||!c.breaker.trim()))o.circuits.push('Vul kringreferentie en gekozen automaat in.');const refs=p.circuits.map(c=>c.ref.trim().toLowerCase()).filter(Boolean);if(new Set(refs).size!==refs.length)o.circuits.push('Gebruik unieke kringreferenties.');if(p.points.some(x=>x.circuitId&&!p.circuits.some(c=>c.id===x.circuitId)))o.circuits.push('Een punt verwijst naar een ontbrekende kring.');if(p.points.some(x=>['lighting','shutter','socket'].includes(x.category)&&!x.circuitId))o.circuits.push('Wijs verlichting, rolluiken en stopcontacten aan een kring toe.');if(p.circuits.some(c=>c.reserve!==''&&(!numeric(c.reserve)||Number(c.reserve)>0&&!c.reserveType.trim())))o.circuits.push('Controleer de reservemeters en hun kabeltype.');
+ if(!p.external.trikker.checked||!validUrl(p.external.trikker.url)||!p.external.trikker.version.trim())o.circuits.push('Voeg de gecontroleerde Trikker-export met versie en link toe.');
+ if(!p.cabinet.parts.length)o.cabinet.push('Voeg kastonderdelen toe.');o.cabinet.push(...cabinetErrors(p));
+ if(!p.external.uplan.checked||!validUrl(p.external.uplan.url)||!p.external.uplan.version.trim())o.overview.push('Voeg de gecontroleerde Uplan-export met versie en link toe.');
+ if(p.drilling==='undecided')o.drilling.push('Kies of betonboringen nodig zijn.');if(p.drilling==='yes'){const items=p.points.filter(x=>x.drill);if(!items.length)o.drilling.push('Markeer de punten waarvoor een betonboring nodig is.');if(items.some(x=>!x.label.trim()||!x.floor.trim()||!x.room.trim()||!numeric(x.diameter,1)||!numeric(x.depth,1)||!numeric(x.quantity,1,999)||!Number.isInteger(Number(x.quantity))||!x.centering.trim()))o.drilling.push('Vul planlabel, verdieping, ruimte, diameter, diepte, aantal en centrering in.');}
+ for(const g of p.guides)if(g.include&&(!validUrl(g.url)||!g.version.trim()))o.guides.push(g.name+': link en versie ontbreken.');
+ return o;
+}
+export function parsePhase2(raw){
+ const base=newPhase2();if(raw==null)return base;
+ function str(v){if(typeof v!=='string'||v.length>20000)throw new Error('Ongeldige fase 2-tekst.');return v;}
+ function bool(v){if(typeof v!=='boolean')throw new Error('Ongeldige fase 2-keuze.');return v;}
+ function rows(v,keys,boolKeys=[],limit=1000){if(!Array.isArray(v)||v.length>limit)throw new Error('Ongeldige fase 2-lijst.');const ids=new Set();return v.map(r=>{const x={};for(const k of keys)x[k]=boolKeys.includes(k)?bool(r[k]):str(r[k]);if(ids.has(x.id)||!/^[a-zA-Z0-9_-]{1,100}$/.test(x.id))throw new Error('Dubbele of ongeldige recordcode.');ids.add(x.id);return x;});}
+ base.sources=rows(raw.sources,['id','kind','name','url','revision','checked'],['checked'],100);
+ base.points=rows(raw.points,Object.keys(newPoint()),['drill']);for(const p of base.points)if(!Object.hasOwn(categories,p.category))throw new Error('Onbekende puntcategorie.');
+ base.circuits=rows(raw.circuits,Object.keys(newCircuit()));
+ if(!raw.cabinet||!['SM7','SM9'].includes(raw.cabinet.variant))throw new Error('Onbekend kastsjabloon.');base.cabinet={variant:raw.cabinet.variant,parts:rows(raw.cabinet.parts,Object.keys(newPart()))};
+ for(const k of ['trikker','uplan']){const r=raw.external?.[k];if(!r)throw new Error('Ontbrekende tekengegevens.');base.external[k]={url:str(r.url),version:str(r.version),checked:bool(r.checked)};}
+ if(!['undecided','yes','no'].includes(raw.drilling))throw new Error('Ongeldige keuze betonboringen.');base.drilling=raw.drilling;
+ base.guides=rows(raw.guides,['id','name','url','version','include'],['include'],20);return base;
+}

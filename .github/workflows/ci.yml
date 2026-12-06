@@ -42,6 +42,8 @@ jobs:
         run: pnpm --filter @cohvera/database exec prisma migrate deploy
       - name: Seed development data
         run: pnpm db:seed
+      - name: Smart Home project isolation and persistence
+        run: SMART_HOME_INTEGRATION_TEST=1 pnpm --filter @cohvera/api exec tsx --test src/smart-home.test.ts
       - name: Typecheck
         run: pnpm typecheck
       - name: Test

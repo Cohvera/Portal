@@ -257,6 +257,7 @@ model QboxImport {
 }
 
 model Project {
+  smartHomeDossier SmartHomeDossier?
   id          String @id @default(cuid())
   companyId   String
   name        String
@@ -512,4 +513,14 @@ model ProjectSourceStatusEvent {
   previousObservedAt DateTime?
   observedAt DateTime
   @@unique([projectId, sourceRecordId, observedAt])
+}
+
+model SmartHomeDossier {
+  projectId String @id
+  project Project @relation(fields:[projectId], references:[id], onDelete:Cascade)
+  data Json
+  version Int @default(1)
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

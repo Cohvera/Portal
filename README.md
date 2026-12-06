@@ -265,3 +265,8 @@ Reader 3.3 ondersteunt daarnaast hoofdprojectfilters voor statuscodes en UITWIP 
 De portal heeft een beveiligde MCP-server voor projecten, taken, offertes,
 offerte-KPI's, keuringen en andere modules. Gebruikers beheren persoonlijke
 toegangssleutels via **AI-koppelingen**. Zie [verbinden en beheren](docs/mcp.md).
+
+
+## Smart Home · Fase 2 & 5
+
+Projectgebonden Loxone-werkruimte, bedrijfsselectie en centrale dossieropslag. Zie [gebruik, rechten en uitrol](docs/smart-home-module.md).
