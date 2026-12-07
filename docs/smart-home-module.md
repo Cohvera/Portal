@@ -56,3 +56,13 @@ Gerichte tests:
 
 Gebruik uitsluitend een geïsoleerde, gemigreerde developmentdatabase met seeddata.
 De test verwijdert alleen zijn eigen synthetische projecten/auditregels.
+
+## Odoo-activiteit bij bewaren
+
+Na een geslaagde centrale save probeert de portal een activiteit met de directe Smart Home-link te plaatsen op het bestaande gekoppelde Odoo-project. De mapping gebruikt firma + portalproject-ID + Odoo-project-ID. Projecten zonder Odoo-koppeling worden niet automatisch aangemaakt.
+
+Vereist de Odoo-connector met de Smart Home-activiteitfunctie (add-on 20.0.5.0.0). De connector valideert het bedrijf, beide project-ID's en de HTTPS-link. Een open activiteit wordt bijgewerkt; gelijktijdige verzoeken worden geserialiseerd en een oudere dossierversie kan geen nieuwere notitie overschrijven. De activiteit wordt initieel toegewezen aan de Odoo-projectverantwoordelijke, of anders de integratiegebruiker. Bestaande toewijzing en deadline worden bij een update behouden.
+
+Als een activiteit in Odoo is afgehandeld/verwijderd, kan een volgende nieuwe dossierversie een nieuwe activiteit aanmaken. Een herhaling van dezelfde versie doet dat niet. Er worden geen rapporten, afbeeldingen of klantteksten naar Odoo gekopieerd, alleen de dossierlink en versie.
+
+Een Odoo-fout maakt de geslaagde portalsave niet ongedaan. De bewaarmelding geeft aan dat de activiteit nog niet is bijgewerkt. Opnieuw bewaren probeert het opnieuw. Er is geen achtergrondwachtrij. Installeer/upgrade eerst de Odoo-add-on en rol daarna deze Portal-versie uit.

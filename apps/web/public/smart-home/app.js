@@ -73,7 +73,7 @@ document.addEventListener('click',async e=>{const el=e.target.closest('button,a.
  if(el.id==='save-project'){
   if(!portal.writable){toast('Je hebt alleen leesrechten. Download eventueel een reservekopie.');return;}
   if(el.disabled)return;el.disabled=true;const revision=changeRevision;
-  try{const data=JSON.parse(serializeProject(state));const saved=await savePortalProject(portal,data);if(changeRevision===revision)dirty=false;document.querySelector('#save-status').textContent=dirty?'Bewaard in Cohvera. Je recentste wijzigingen zijn nog niet bewaard.':'Volledig dossier bewaard bij '+portal.project.name+' · versie '+saved.version;toast('Fase 2 en fase 5 samen bewaard in Cohvera.');}catch(error){toast(error.message);}finally{el.disabled=false;}
+  try{const data=JSON.parse(serializeProject(state));const saved=await savePortalProject(portal,data);if(changeRevision===revision)dirty=false;document.querySelector('#save-status').textContent=dirty?'Bewaard in Cohvera. Je recentste wijzigingen zijn nog niet bewaard.':'Volledig dossier bewaard bij '+portal.project.name+' · versie '+saved.version;if(saved.odoo?.message)document.querySelector('#save-status').textContent+=' · '+saved.odoo.message;toast(saved.odoo?.message||'Fase 2 en fase 5 samen bewaard in Cohvera.');}catch(error){toast(error.message);}finally{el.disabled=false;}
  }
  if(el.id==='download-backup'){download(new Blob([serializeProject(state)],{type:'application/json'}),filename('.json'));toast('Reservekopie gedownload. Dit wijzigt het bewaarde portalproject niet.');}
 
