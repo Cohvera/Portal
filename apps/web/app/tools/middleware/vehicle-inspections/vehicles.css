@@ -1,0 +1,45 @@
+.vehicle-inspections { display: grid; gap: 18px; }
+.vehicle-nav, .vehicle-heading, .vehicle-toolbar, .vehicle-footer, .vehicle-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+.vehicle-nav a { font-size: .875rem; font-weight: 650; color: #3447b6; }
+.vehicle-heading { margin: 0; align-items: flex-end; }
+.vehicle-heading p:last-child { margin-bottom: 0; }
+.vehicle-panel { display: grid; gap: 14px; min-width: 0; margin: 0; }
+.vehicle-panel p, .vehicle-editor h2 { margin: 0; }
+.vehicle-toolbar label { display: grid; gap: 5px; max-width: 100%; color: #34435b; font-size: .875rem; font-weight: 650; }
+.vehicle-toolbar input { width: min(320px, 100%); padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.vehicle-toolbar > span, .vehicle-footer p, .vehicle-empty p { color: #475569; font-size: .875rem; }
+.vehicle-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.vehicle-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px;
+  border: 1px solid #dce4ef;
+  border-radius: 10px;
+}
+.vehicle-row > div { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.vehicle-row > div > span { color: #475569; font-size: .8rem; }
+.vehicle-status { display: inline-flex; align-items: center; gap: 7px; justify-self: start; color: #166534; font-size: .85rem; font-weight: 650; }
+.vehicle-status i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: currentColor; }
+.vehicle-status-orange { color: #92400e; }
+.vehicle-status-red { color: #991b1b; }
+.vehicle-note, .vehicle-empty { padding: 14px; border-radius: 9px; background: #f0f3fb; color: #34435b; }
+.vehicle-empty p { margin-top: 5px; }
+.vehicle-footer { padding-top: 12px; border-top: 1px solid #dce4ef; }
+.vehicle-footer > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.vehicle-inspections button:disabled { opacity: .6; cursor: not-allowed; }
+.vehicle-editor { width: min(540px, calc(100% - 24px)); border: 1px solid #dce4ef; border-radius: 12px; padding: 20px; color: #111827; }
+.vehicle-editor::backdrop { background: #081a3388; }
+.vehicle-editor-actions { justify-content: flex-end; padding-top: 8px; }
+.vehicle-editor-actions .vehicle-remove { margin-inline-end: auto; color: #991b1b; }
+@media (max-width: 650px) {
+  .vehicle-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vehicle-row button { justify-self: end; }
+}

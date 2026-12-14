@@ -1,9 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tvProjects, splitProjects, inspection, tvToday } from "./tv";
+import { fleetPublication, tvProjects, splitProjects, inspection, tvToday } from "./tv";
 import type { Project } from "./projects";
 const now = Date.parse("2026-10-06T10:00:00Z"),
   stamp = "2026-10-06T03:00:00.000Z";
+test("vehicle publication requires a fresh fleet from the current project snapshot", () => {
+  const fleet = { snapshot_id:"current", source_observed_at:stamp, vehicles:[] };
+  assert.equal(fleetPublication(null,"current",now),"missing");
+  assert.equal(fleetPublication(fleet,"current",now),"current");
+  assert.equal(fleetPublication(fleet,"older",now),"different-snapshot");
+  assert.equal(fleetPublication(fleet,"current",now+86400000),"stale");
+});
 const project = {
   id: "1",
   name: "Test",

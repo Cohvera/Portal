@@ -83,6 +83,19 @@ export const defaultTvSettings: TvSettings = {
   rotationSeconds: 12,
   waste: [],
 };
+export type InspectionVehicle = {
+  plate: string;
+  name: string;
+  next_inspection: string;
+};
+
+export function sortInspectionVehicles<T extends InspectionVehicle>(vehicles: T[]): T[] {
+  return [...vehicles].sort((a, b) =>
+    (a.next_inspection || "9999-12-31").localeCompare(b.next_inspection || "9999-12-31") ||
+    a.plate.localeCompare(b.plate, "nl-BE", { numeric: true }),
+  );
+}
+
 export type TvData = {
   projects: Project[];
   settings: Partial<TvSettings>;
@@ -95,15 +108,11 @@ export type TvData = {
     receivedAt: string;
   };
   receivedAt: string | null;
+  managedVehicles: InspectionVehicle[] | null;
   fleet: null | {
     snapshot_id: string;
     source_observed_at: string;
-    vehicles: {
-      plate: string;
-      name: string;
-      next_inspection: string;
-      source_id: string;
-    }[];
+    vehicles: (InspectionVehicle & { source_id: string })[];
   };
   nas: null | {
     status: string;
@@ -118,3 +127,9 @@ export type TvData = {
     history: { checkedAt: string; cpu: number | null; ram: number | null }[];
   };
 };
+
+export function fleetPublication(fleet:TvData['fleet']|undefined, snapshotId:string|null|undefined, now:number) {
+  if (!fleet) return "missing";
+  if (!fresh(fleet.source_observed_at, now)) return "stale";
+  return fleet.snapshot_id === snapshotId ? "current" : "different-snapshot";
+}

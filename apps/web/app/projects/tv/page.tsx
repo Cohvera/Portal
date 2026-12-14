@@ -6,9 +6,11 @@ import { request, type Project } from "../../../lib/projects";
 import {
   DAY,
   defaultTvSettings,
+  fleetPublication,
   fresh,
   inspection,
   planned,
+  sortInspectionVehicles,
   splitProjects,
   tvProjects,
   tvToday,
@@ -21,6 +23,11 @@ const fmt = (s: string) =>
 const pct = (n: number | null | undefined) =>
   n == null ? "—" : `${Math.round(n)}%`;
 export default function TvPage() {
+  const { companyCode } = useCompany();
+  return <TvBoard key={companyCode} />;
+}
+
+function TvBoard() {
   const { companyCode, companies, selectCompany, can } = useCompany();
   const [data, setData] = useState<TvData | null>(null),
     [error, setError] = useState(""),
@@ -95,11 +102,15 @@ export default function TvPage() {
     (p) =>
       p.externalSource === "PLENION" && !selected.some((s) => s.id === p.id),
   ).length;
+  const managedFleet = data?.managedVehicles;
   const fleetOk =
     connected &&
-    fresh(data?.fleet?.source_observed_at, now) &&
-    data?.fleet?.snapshot_id === data?.source?.snapshotId;
-  const vehicles = fleetOk ? data?.fleet?.vehicles || [] : [],
+    (managedFleet != null || fleetPublication(data?.fleet, data?.source?.snapshotId, now) === "current");
+  const vehicles = fleetOk
+    ? managedFleet != null
+      ? sortInspectionVehicles(managedFleet).map((vehicle) => ({ ...vehicle, source_id: vehicle.plate }))
+      : data?.fleet?.vehicles ?? []
+    : [],
     vehiclePages = Math.max(1, Math.ceil(vehicles.length / 6));
   const nas = data?.nas,
     nasOk =
@@ -308,10 +319,11 @@ export default function TvPage() {
             <span>{vehicles.length} voertuigen</span>
           </header>
           {!fleetOk ? (
-            <p className="tv-empty">
-              Geen actuele voertuigenbron voor dit bedrijf. De Q-box moet
-              tv-gegevens doorsturen.
-            </p>
+            <p className="tv-empty">{connected
+              ? "Geen actuele voertuigenlijst. Beheer voertuigen via Middleware · Autokeuringen."
+              : "Voertuigen tijdelijk niet beschikbaar."}</p>
+          ) : !vehicles.length ? (
+            <p className="tv-empty">Nog geen voertuigen toegevoegd voor dit bedrijf.</p>
           ) : (
             <>
               <div className="tv-vehicles">

@@ -46,13 +46,22 @@ test('ingest derives company from key context, deduplicates phases and prunes on
 test('dashboard queries are all company scoped',async()=>{
  const originalConfig=prisma.qboxReaderConfig.findUnique;
  const originalImport=prisma.qboxImport.findUnique,originalMany=prisma.qboxReaderEvent.findMany,originalFirst=prisma.qboxReaderEvent.findFirst;
+ const originalTv=prisma.tvBoard.findUnique;
+ const receivedAt=new Date();
+ const fleet={snapshot_id:'source',source_observed_at:receivedAt.toISOString(),vehicles:[]};
+ let tvQueries=0;
  try{
   (prisma.qboxReaderConfig as any).findUnique=async(args:any)=>{assert.equal(args.where.companyCode,'QHOME');return null;};
   (prisma.qboxImport as any).findUnique=async(args:any)=>{assert.equal(args.where.companyCode,'QHOME');return null;};
   (prisma.qboxReaderEvent as any).findMany=async(args:any)=>{assert.equal(args.where.companyCode,'QHOME');assert.deepEqual(args.where.phase,{not:'journal_error'});return [];};
   (prisma.qboxReaderEvent as any).findFirst=async(args:any)=>{assert.equal(args.where.companyCode,'QHOME');assert.deepEqual(args.where.phase,{not:'journal_error'});return null;};
+  (prisma.tvBoard as any).findUnique=async(args:any)=>{assert.equal(args.where.companyCode,'QHOME');tvQueries++;return {receivedAt,fleet,managedVehicles:[]};};
   const result=await new QboxMonitorController().get('QHOME');assert.equal(result.state,'unknown');assert.equal(result.columnSelectionEnabled,true);assert.equal(result.columns.length,24);
- }finally{prisma.qboxReaderConfig.findUnique=originalConfig;prisma.qboxImport.findUnique=originalImport;prisma.qboxReaderEvent.findMany=originalMany;prisma.qboxReaderEvent.findFirst=originalFirst;}
+  assert.equal(tvQueries,0);
+  const withVehicles=await new QboxMonitorController().get('QHOME','1');
+  assert.deepEqual(withVehicles.vehicleImport,{receivedAt,fleet,managedInPortal:true});
+  assert.equal(tvQueries,1);
+ }finally{prisma.qboxReaderConfig.findUnique=originalConfig;prisma.qboxImport.findUnique=originalImport;prisma.qboxReaderEvent.findMany=originalMany;prisma.qboxReaderEvent.findFirst=originalFirst;prisma.tvBoard.findUnique=originalTv;}
 });
 
 test('journal pages only use cursors from the selected company',async()=>{

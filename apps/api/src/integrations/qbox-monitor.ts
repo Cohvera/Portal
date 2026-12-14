@@ -93,17 +93,19 @@ export class QboxMonitorController {
   return {events:events.slice(0,50),nextCursor:events.length>50 ? events[49].id : null};
  }
  @Get()
- async get(@Param('companyCode')companyCode:string){
-  const [lastImport,events,contact,configuration]=await Promise.all([
-   prisma.qboxImport.findUnique({where:{companyCode},select:{receivedAt:true,sourceObservedAt:true,projectCount:true,contractVersion:true,sourceKind:true}}),
+ async get(@Param('companyCode')companyCode:string,@Query('vehicles') vehicles?:string){
+  const [lastImport,events,contact,configuration,tv]=await Promise.all([
+   prisma.qboxImport.findUnique({where:{companyCode},select:{receivedAt:true,sourceObservedAt:true,projectCount:true,contractVersion:true,sourceKind:true,snapshotId:true}}),
    prisma.qboxReaderEvent.findMany({where:{companyCode,phase:{not:'journal_error'},observedAt:{gte:new Date(Date.now()-30*86400000)}},orderBy:[{observedAt:'desc'},{receivedAt:'desc'},{id:'desc'}],take:100}),
    prisma.qboxReaderEvent.findFirst({where:{companyCode,phase:{not:'journal_error'}},orderBy:{receivedAt:'desc'},select:{receivedAt:true}}),
    prisma.qboxReaderConfig.findUnique({where:{companyCode}}),
+   vehicles==='1'?prisma.tvBoard.findUnique({where:{companyCode},select:{receivedAt:true,fleet:true,managedVehicles:true}}):null,
   ]);
   const phaseOrder:Record<string,number>={started:0,read_ok:1,configuration_failed:2,read_failed:2,upload_failed:2,success:2,command_poll_failed:2};
   events.sort((a,b)=>b.observedAt.getTime()-a.observedAt.getTime() || (a.runId===b.runId ? phaseOrder[b.phase]-phaseOrder[a.phase] : b.receivedAt.getTime()-a.receivedAt.getTime()));
   const latestSync = events.find(event => event.phase !== 'command_poll_failed');
   return {state:connectionState(latestSync??null,contact?.receivedAt??null),lastContactAt:contact?.receivedAt??null,lastImport,events,
+   ...(vehicles==='1'?{vehicleImport:{receivedAt:tv?.receivedAt??null,fleet:tv?.fleet??null,managedInPortal:tv?.managedVehicles!=null}}:{}),
    expectedIntervalMinutes:15,columnSelectionEnabled:true,configuration,extraColumns,columns,exportSchemaVersion:3};
  }
 }

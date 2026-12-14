@@ -157,6 +157,7 @@ export class TvController {
     return {
       settings: board?.settings ?? {},
       fleet: board?.fleet ?? null,
+      managedVehicles: board?.managedVehicles ?? null,
       nas: board?.nas ?? null,
       receivedAt: board?.receivedAt ?? null,
       source,

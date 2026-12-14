@@ -399,6 +399,8 @@ model TvBoard {
   company Company @relation(fields: [companyCode], references: [code], onDelete: Cascade)
   settings Json @default("{}")
   fleet Json?
+  managedVehicles Json?
+  vehicleRevision Int @default(0)
   nas Json?
   receivedAt DateTime?
 }

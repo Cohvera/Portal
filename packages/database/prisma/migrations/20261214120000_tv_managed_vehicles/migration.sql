@@ -1,0 +1,3 @@
+ALTER TABLE "TvBoard"
+ADD COLUMN "managedVehicles" JSONB,
+ADD COLUMN "vehicleRevision" INTEGER NOT NULL DEFAULT 0;

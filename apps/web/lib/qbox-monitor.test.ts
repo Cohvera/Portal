@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {connectionDiagnostics,eventExplanation,eventLink,type Monitor,type ReaderEvent} from './qbox-monitor';
+import {connectionDiagnostics,dataHubDiagnostics,eventExplanation,eventLink,type Monitor,type ReaderEvent} from './qbox-monitor';
 import {eventRemedy} from './qbox-recovery';
 
 const now = Date.parse('2026-11-24T10:00:00Z');
@@ -13,6 +13,16 @@ const monitor = (events: ReaderEvent[], pollAt = time(20)): Monitor => ({
  configuration:{commandPollAt:pollAt,syncRequestId:null,syncAcknowledgedId:null,syncRequestedAt:null,
   projectFilter:null,availableStatuses:null,revision:0,appliedRevision:null,selectedColumns:[],schemaColumns:[],schemaReportedAt:null,readerVersion:null},
  state:'error',lastContactAt:time(10),lastImport:null,events,expectedIntervalMinutes:15,columns:[],extraColumns:[],columnSelectionEnabled:true,exportSchemaVersion:3,
+});
+
+test('DataHub imports have a diagnosis independent of reader polling and source freshness', () => {
+ const lastImport = {receivedAt:time(10),sourceObservedAt:time(60),projectCount:1115,contractVersion:3,sourceKind:'central_datahub'};
+ const data = {...monitor([]),configuration:null,lastImport};
+ assert.deepEqual(dataHubDiagnostics(data,now),{imported:lastImport,uploadState:'healthy',sourceState:'healthy'});
+ assert.equal(dataHubDiagnostics({...data,lastImport:{...lastImport,sourceObservedAt:time(86400)}},now)?.sourceState,'stale');
+ assert.equal(dataHubDiagnostics({...data,lastImport:{...lastImport,receivedAt:time(86400)}},now)?.uploadState,'stale');
+ assert.equal(dataHubDiagnostics({...monitor([]),lastImport},now),null);
+ assert.equal(dataHubDiagnostics({...data,lastImport:{...lastImport,sourceKind:'reader_selection'}},now),null);
 });
 
 test('HFSQL no-route error does not mark Portal command polling offline', () => {

@@ -14,6 +14,14 @@ Open **Tools & Solutions → Tv-scherm** of `/projects/tv`. Je blijft aangemeld 
 
 Bron: aangeleverde `projecten-tv`-map. De oude losse site blijft ongewijzigd. Productie-JSON, voertuignummers en klantgegevens worden niet in Git opgenomen.
 
+## Autokeuringen beheren in Portal
+
+Open **Tools & Solutions → Middleware & Integrations → Autokeuringen**. Voeg per voertuig een nummerplaat, optionele naam en volgende keuringsdatum toe. Met **Wijzigingen opslaan** wordt de lijst gedeeld met het tv-scherm van het actieve bedrijf. Het scherm ververst elke 15 seconden. Lege datums krijgen dezelfde rode waarschuwing als bij de Qbox-bron. Bekijken vereist `projects.read`. Bewerken vereist `projects.manage`.
+
+Een bedrijf zonder voertuigenbron begint leeg. Als er al een Qbox-lijst voor dat bedrijf is, blijft die de tv-bron tot iemand **Overnemen in Portal** kiest. De middleware toont de laatste ontvangen lijst en meldt wanneer die verouderd is. Na overname is de Portal-lijst bepalend, ook als die later leeg is. De import voor projecten en de optionele NAS-widget werken via hun bestaande bronnen.
+
+De normale migratiestap past ook `20261214120000_tv_managed_vehicles` toe. Voor handmatig voertuigbeheer zijn de Portal-API, database en webapp voldoende.
+
 ## 1. Portal-server: code, database en web bijwerken
 
 Zet de lokale wijzigingen eerst in een commit en push ze naar GitHub. Daarna **op de Portal-server**:

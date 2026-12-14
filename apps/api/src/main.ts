@@ -10,6 +10,7 @@ import { McpController } from "./mcp/controller";
 import { McpTokensController } from "./mcp/tokens";
 import { authenticateMcp, isMcpPath, mcpAccess } from "./mcp/auth";
 import { TvController } from "./tv";
+import { VehicleInspectionsController } from "./vehicle-inspections";
 import { QboxImportController, PlenionStatusController } from "./integrations/qbox";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -414,7 +415,7 @@ class AppController {
   providers: [TeamleaderScheduler,OdooMiddleware],
   controllers: [SmartHomeController,
     McpController, McpTokensController,
-    OdooController, OdooMappingController, TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController,
+    OdooController, OdooMappingController, TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController, VehicleInspectionsController,
     AuthController,
     AccountsController,
     InspectionsController,
