@@ -147,14 +147,14 @@
 @media(prefers-reduced-motion:reduce){.qbox-action-icon-spinning{animation:none}.qbox-action{transition:none}}
 @media(max-width:600px){.qbox-actions-panel{width:100%;max-width:none}.qbox-action{flex:1 1 180px}}
 
-.qbox-vehicle-import {display:grid;gap:14px}
-.qbox-vehicle-heading,.qbox-vehicle-links {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
-.qbox-vehicle-heading h2 {margin-bottom:4px}
-.qbox-vehicle-heading p,.qbox-vehicle-note {margin:0}
-.qbox-vehicle-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px;margin:0}
-.qbox-vehicle-metrics>div {padding:11px 13px;border-radius:8px;background:#f0f3fb}
-.qbox-vehicle-metrics dt,.qbox-vehicle-note {font-size:.875rem;color:#475569}
-.qbox-vehicle-metrics dd {margin:4px 0 0;font-weight:700}
+.qbox-import-panel {display:grid;gap:14px}
+.qbox-import-heading,.qbox-import-links {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
+.qbox-import-heading h2 {margin-bottom:4px}
+.qbox-import-heading p,.qbox-import-note {margin:0}
+.qbox-import-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px;margin:0}
+.qbox-import-metrics>div {padding:11px 13px;border-radius:8px;background:#f0f3fb}
+.qbox-import-metrics dt,.qbox-import-note {font-size:.875rem;color:#475569}
+.qbox-import-metrics dd {margin:4px 0 0;font-weight:700}
 .qbox-vehicle-list {
  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:8px;
  max-height:26rem;overflow:auto;list-style:none;padding:0;margin:0
@@ -167,5 +167,5 @@
 .qbox-inspection i {width:8px;height:8px;flex:none;border-radius:50%;background:currentColor}
 .qbox-inspection-orange {color:#92400e}
 .qbox-inspection-red {color:#991b1b}
-.qbox-vehicle-links {justify-content:flex-start;border-top:1px solid #e2e8f0;padding-top:10px}
-.qbox-vehicle-links a {color:#3447b6;font-size:.875rem;font-weight:650}
+.qbox-import-links {justify-content:flex-start;border-top:1px solid #e2e8f0;padding-top:10px}
+.qbox-import-links a {color:#3447b6;font-size:.875rem;font-weight:650}
