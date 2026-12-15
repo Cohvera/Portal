@@ -1,3 +1,4 @@
+import { MailController } from "./mail/controller";
 import { SmartHomeController } from "./smart-home";
 import {TeamleaderDirectController, TeamleaderScheduler} from "./integrations/teamleader-direct";
 import {OdooController,OdooMiddleware} from "./integrations/odoo";
@@ -413,7 +414,7 @@ class AppController {
 
 @Module({
   providers: [TeamleaderScheduler,OdooMiddleware],
-  controllers: [SmartHomeController,
+  controllers: [MailController, SmartHomeController,
     McpController, McpTokensController,
     OdooController, OdooMappingController, TeamleaderDirectController, TeamleaderImportController, QboxImportController, PlenionStatusController, QboxMonitorController, TvController, VehicleInspectionsController,
     AuthController,

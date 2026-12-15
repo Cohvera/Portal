@@ -50,6 +50,11 @@ services:
       AUTH_MODE: ${AUTH_MODE:-entra}
       WEB_URL: https://${PORTAL_DOMAIN}
       PLUGIN_ADMIN_TOKEN: ${PLUGIN_ADMIN_TOKEN:-}
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_ADDRESS: ${MAIL_ADDRESS:-warehouse@cohvera.be}
+      MAIL_ALLOWED_MODULES: ${MAIL_ALLOWED_MODULES:-portal,inventory}
+      MAIL_GRAPH_BASE_URL: ${MAIL_GRAPH_BASE_URL:-https://graph.microsoft.com/v1.0}
+      MAIL_GRAPH_SCOPE: ${MAIL_GRAPH_SCOPE:-https://graph.microsoft.com/.default}
       ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
       ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
@@ -83,6 +88,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  mail-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 3m
+    command: ["pnpm", "--filter", "@cohvera/api", "exec", "tsx", "src/mail/worker.ts"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cohvera}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cohvera}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_ADDRESS: ${MAIL_ADDRESS:-warehouse@cohvera.be}
+      MAIL_GRAPH_BASE_URL: ${MAIL_GRAPH_BASE_URL:-https://graph.microsoft.com/v1.0}
+      MAIL_GRAPH_SCOPE: ${MAIL_GRAPH_SCOPE:-https://graph.microsoft.com/.default}
+      MAIL_POLL_INTERVAL_SECONDS: ${MAIL_POLL_INTERVAL_SECONDS:-60}
+      MAIL_MAX_RETRIES: ${MAIL_MAX_RETRIES:-5}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:

@@ -22,7 +22,7 @@ export function VehicleImport({data,snapshotId,error,canManage}:{
  const attention=vehicles.filter(vehicle=>vehicle.inspection.color!=='green').length;
  return <section className="card qbox-import-panel" aria-labelledby="qbox-vehicle-import-title">
   <header className="qbox-import-heading">
-   <div><h2 id="qbox-vehicle-import-title">Voertuigenimport</h2><p className="muted">De laatst ontvangen voertuiglijst uit de DataHub-koppeling.</p></div>
+   <h2 id="qbox-vehicle-import-title">Voertuigenimport</h2>
    <span className={`qbox-state qbox-state-${tone}`}>{status}</span>
   </header>
   <dl className="qbox-import-metrics">
@@ -31,7 +31,7 @@ export function VehicleImport({data,snapshotId,error,canManage}:{
    <div><dt>Laatste tv-upload</dt><dd>{monitorTime(data.receivedAt)}</dd></div>
   </dl>
   {data.fleet?<p className="qbox-import-note">Voertuigenbronstand {monitorTime(data.fleet.source_observed_at)}</p>
-   :<p className="qbox-import-note">{data.receivedAt?'De laatste tv-upload bevatte geen voertuiglijst.':'Zodra de connector een voertuiglijst uploadt, verschijnt ze hier.'}</p>}
+   :<p className="qbox-import-note">{data.receivedAt?'De laatste tv-upload bevatte geen voertuiglijst.':'Voor dit bedrijf is nog geen automatische voertuigimport ontvangen.'}</p>}
   {vehicles.length>0&&<ul className="qbox-vehicle-list" aria-label="Ontvangen voertuigen">
    {vehicles.map(vehicle=><li key={vehicle.source_id}>
     <div><strong>{vehicle.plate}</strong>{vehicle.name&&<span>{vehicle.name}</span>}</div>

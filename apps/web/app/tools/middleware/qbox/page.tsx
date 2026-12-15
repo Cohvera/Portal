@@ -48,7 +48,7 @@ function QboxDashboard({companyCode,companyName,canManage}:{companyCode:string;c
   <ConnectionDiagnostics data={data} companyCode={companyCode}/>
   <ColumnSettings key={data.configuration?.revision??"new"} data={data} companyCode={companyCode} canManage={canManage} onSaved={refresh}/>
  </>}
- {(dataHub||data.vehicleImport?.receivedAt)&&data.vehicleImport&&
+ {data.vehicleImport&&
   <VehicleImport data={data.vehicleImport} snapshotId={data.lastImport?.snapshotId} error={error} canManage={canManage}/>}
  <p className="muted">De status vernieuwt automatisch elke 30 seconden.</p>
  </>}

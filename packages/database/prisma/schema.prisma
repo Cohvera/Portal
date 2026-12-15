@@ -526,3 +526,84 @@ model SmartHomeDossier {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+
+// Central mail persistence is independent of portal sessions. No Graph credentials are stored here.
+model CentralMailSync {
+  mailbox String @id
+  cursor String?
+  deltaLink String? @map("delta_link")
+  state String @default("READY")
+  attempts Int @default(0)
+  nextAt DateTime @default(now()) @map("next_at") @db.Timestamptz(6)
+  owner String?
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  lastSuccess DateTime? @map("last_success") @db.Timestamptz(6)
+  lastError String? @map("last_error")
+  @@map("central_mail_sync")
+}
+model CentralMailMessage {
+  id String @id
+  mailbox String
+  remoteId String @map("remote_id")
+  internetId String? @map("internet_id")
+  conversationId String? @map("conversation_id")
+  subject String @default("")
+  sender Json?
+  recipients Json?
+  cc Json?
+  bodyHtml String @default("") @map("body_html")
+  bodyText String @default("") @map("body_text")
+  receivedAt DateTime? @map("received_at") @db.Timestamptz(6)
+  contentHash String @map("content_hash")
+  processingStatus String @default("NEW") @map("processing_status")
+  removed Boolean @default(false)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  attachments CentralMailAttachment[]
+  @@unique([mailbox,remoteId],map:"central_mail_messages_mailbox_remote_id_key")
+  @@index([mailbox,processingStatus,updatedAt],map:"central_mail_message_queue")
+  @@map("central_mail_messages")
+}
+model CentralMailAttachment {
+  id String @id
+  messageId String @map("message_id")
+  message CentralMailMessage @relation(fields:[messageId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  remoteId String @map("remote_id")
+  filename String
+  contentType String? @map("content_type")
+  contentHash String @map("content_hash")
+  content Bytes?
+  inline Boolean @default(false)
+  supported Boolean @default(true)
+  @@unique([messageId,remoteId],map:"central_mail_attachments_message_id_remote_id_key")
+  @@map("central_mail_attachments")
+}
+model CentralMailOutbox {
+  id String @id
+  mailbox String
+  module String
+  actorId String @map("actor_id")
+  idempotencyKey String @map("idempotency_key")
+  contentHash String @map("content_hash")
+  payload Json
+  state String @default("QUEUED")
+  attempts Int @default(0)
+  nextAt DateTime @default(now()) @map("next_at") @db.Timestamptz(6)
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  sentCopyId String? @map("sent_copy_id")
+  lastError String? @map("last_error")
+  @@unique([mailbox,idempotencyKey],map:"central_mail_outbox_mailbox_idempotency_key_key")
+  @@index([state,nextAt],map:"central_mail_outbox_queue")
+  @@map("central_mail_outbox")
+}
+model CentralMailEvent {
+  id BigInt @id @default(autoincrement())
+  mailbox String
+  entityId String? @map("entity_id")
+  kind String
+  code String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("central_mail_events")
+}

@@ -270,3 +270,7 @@ toegangssleutels via **AI-koppelingen**. Zie [verbinden en beheren](docs/mcp.md)
 ## Smart Home · Fase 2 & 5
 
 Projectgebonden Loxone-werkruimte, bedrijfsselectie en centrale dossieropslag. Zie [gebruik, rechten en uitrol](docs/smart-home-module.md).
+
+## Centrale Warehouse-mailservice
+
+De afzonderlijke mail-worker synchroniseert de Inbox en bewaart verzendopdrachten onafhankelijk van gebruikerssessies. Zie [configuratie, API, statussen en live acceptatiechecks](docs/CENTRAL_MAIL.md). Bestaande `ENTRA_*`-backendinstellingen worden hergebruikt. Activeer met `MAIL_ENABLED=true` na migratie en controle van de serverconfiguratie; er worden geen aanvullende Microsoft-beheerrechten aangevraagd.
