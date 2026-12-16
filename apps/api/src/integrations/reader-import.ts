@@ -101,7 +101,7 @@ export function parseReaderImport(companyCode: string, input: unknown, now = Dat
   const documentCount = projects.reduce((sum,p)=>sum+p.documents.length,0);
   const skipped = rows.length - projects.length - documentCount;
   const vehicles = body.vehicles === undefined ? undefined : tvVehicles(body.vehicles);
-  if (vehicles && (!lifecycle || vehicles.some(vehicle => !vehicle.source_id.trim() || !vehicle.plate.trim() ||
+  if (vehicles && (!lifecycle || vehicles.some(vehicle => !vehicle.source_id.trim() ||
       Object.values(vehicle).some(value => value.includes("\u0000")))))
     return invalid("Ongeldige voertuigenlijst in de readerexport.");
   vehicles?.sort((a,b) => a.source_id.localeCompare(b.source_id));

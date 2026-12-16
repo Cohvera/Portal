@@ -140,10 +140,10 @@ function VehicleInspections({companyCode, companyName, canManage}: {
           {visible.map(row => {
             const status = inspection(row.next_inspection, day);
             return <li key={row.key} className="vehicle-row">
-              <div><strong>{row.plate}</strong>{row.name && <span>{row.name}</span>}</div>
+              <div><strong>{row.plate || "Nummerplaat onbekend"}</strong>{row.name && <span>{row.name}</span>}</div>
               <div><span>Volgende keuring</span><strong>{row.next_inspection ? row.next_inspection.split("-").reverse().join("/") : "Onbekend"}</strong></div>
               <span className={`vehicle-status vehicle-status-${status.color}`}><i aria-hidden="true"/>{status.label}</span>
-              {canManage && <button className="secondary-button" type="button" aria-label={`Bewerk ${row.plate}`} disabled={busy || loading} onClick={() => edit(row)}>Bewerken</button>}
+              {canManage && <button className="secondary-button" type="button" aria-label={`Bewerk ${row.plate || row.name || "voertuig"}`} disabled={busy || loading} onClick={() => edit(row)}>Bewerken</button>}
             </li>;
           })}
         </ul> : <div className="vehicle-empty">

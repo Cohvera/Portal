@@ -34,7 +34,7 @@ export function VehicleImport({data,snapshotId,error,canManage}:{
    :<p className="qbox-import-note">{data.receivedAt?'De laatste tv-upload bevatte geen voertuiglijst.':'Voor dit bedrijf is nog geen automatische voertuigimport ontvangen.'}</p>}
   {vehicles.length>0&&<ul className="qbox-vehicle-list" aria-label="Ontvangen voertuigen">
    {vehicles.map(vehicle=><li key={vehicle.source_id}>
-    <div><strong>{vehicle.plate}</strong>{vehicle.name&&<span>{vehicle.name}</span>}</div>
+    <div><strong>{vehicle.plate||'Nummerplaat onbekend'}</strong>{vehicle.name&&<span>{vehicle.name}</span>}</div>
     <div>
      {vehicle.next_inspection&&<time dateTime={vehicle.next_inspection}>{vehicle.next_inspection.split('-').reverse().join('/')}</time>}
      <span className={`qbox-inspection qbox-inspection-${vehicle.inspection.color}`}><i aria-hidden="true"/>{vehicle.inspection.label}</span>

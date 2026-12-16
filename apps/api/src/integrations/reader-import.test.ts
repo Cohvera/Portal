@@ -234,6 +234,7 @@ test("reader vehicles are published under the authenticated company and project 
     await importReaderProjects("WARCO",{...body,vehicles:undefined});
     assert.equal(vehicleWrites,1);
     assert.throws(() => parseReaderImport("WARCO",{...body,vehicles:[vehicle,vehicle]}));
+    assert.equal(parseReaderImport("WARCO",{...body,vehicles:[{...vehicle,plate:""}]}).vehicles?.[0].plate,"");
   } finally {prisma.$transaction = transaction;}
 });
 

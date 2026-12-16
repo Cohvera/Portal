@@ -340,7 +340,7 @@ function TvBoard() {
                         className={`tv-vehicle ${state.color}`}
                       >
                         <div className="tv-vehicle-head">
-                          <strong>{v.plate}</strong>
+                          <strong>{v.plate || "Nummerplaat onbekend"}</strong>
                           <i
                             className={`tv-dot ${state.color}`}
                             aria-hidden="true"
