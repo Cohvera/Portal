@@ -51,6 +51,21 @@ export function tvSettings(value: unknown) {
     }),
   };
 }
+export function tvVehicles(value: unknown) {
+  if (!Array.isArray(value) || value.length > 200) return bad();
+  const vehicles = value.map((v: unknown) => {
+    const r = obj(v);
+    return {
+      plate: str(r.plate, 30),
+      name: str(r.name, 150),
+      next_inspection: r.next_inspection ? date(r.next_inspection) : "",
+      source_id: str(r.source_id, 100),
+    };
+  });
+  if (new Set(vehicles.map(v => v.source_id)).size !== vehicles.length) return bad();
+  return vehicles;
+}
+
 export function tvTelemetry(value: unknown) {
   const b = obj(value);
   let fleet = null,
@@ -59,9 +74,7 @@ export function tvTelemetry(value: unknown) {
     const f = obj(b.fleet);
     if (
       f.schema_version !== 2 ||
-      f.source_kind !== "central_datahub" ||
-      !Array.isArray(f.vehicles) ||
-      f.vehicles.length > 200
+      f.source_kind !== "central_datahub"
     )
       return bad();
     fleet = {
@@ -69,21 +82,8 @@ export function tvTelemetry(value: unknown) {
       source_kind: "central_datahub",
       snapshot_id: str(f.snapshot_id, 150),
       source_observed_at: stamp(f.source_observed_at),
-      vehicles: f.vehicles.map((v: unknown) => {
-        const r = obj(v);
-        return {
-          plate: str(r.plate, 30),
-          name: str(r.name, 150),
-          next_inspection: r.next_inspection ? date(r.next_inspection) : "",
-          source_id: str(r.source_id, 100),
-        };
-      }),
+      vehicles: tvVehicles(f.vehicles),
     };
-    if (
-      new Set(fleet.vehicles.map((v) => v.source_id)).size !==
-      fleet.vehicles.length
-    )
-      return bad();
   }
   if (b.nas != null) {
     const n = obj(b.nas),

@@ -205,6 +205,38 @@ test("extra columns remain source data for roots and documents, including null a
  assert.throws(()=>parseReaderImport("WARCO",{...batch(),schema_version:3,projects:[{...root,extra_fields:{password:"secret"}}]}));
 });
 
+test("reader vehicles are published under the authenticated company and project snapshot", async () => {
+  const {prisma} = await import("@cohvera/database");
+  const {importReaderProjects} = await import("./reader-import");
+  const transaction = prisma.$transaction;
+  const vehicle = {source_id:"101",plate:"1-TEST-001",name:"Testwagen",next_inspection:"2027-12-07"};
+  const body = {...batch([]),schema_version:3,vehicles:[{...vehicle,unneeded:"discarded"}]};
+  let projectSnapshot = "";
+  let vehicleWrites = 0;
+  try {
+    prisma.$transaction = (async (run: (tx: unknown) => Promise<unknown>) => run({
+      $executeRaw: async () => 1,
+      company:{findUnique:async () => ({id:"warco",isActive:true})},
+      qboxReaderConfig:{findUnique:async () => null},
+      project:{findMany:async () => []},
+      qboxImport:{findUnique:async () => null,upsert:async ({update}:{update:{snapshotId:string}}) => {
+        projectSnapshot = update.snapshotId;
+      }},
+      tvBoard:{upsert:async ({where, update}:{where:unknown; update:{fleet:{snapshot_id:string;vehicles:unknown}}}) => {
+        assert.deepEqual(where,{companyCode:"WARCO"});
+        assert.equal(update.fleet.snapshot_id,projectSnapshot);
+        assert.deepEqual(update.fleet.vehicles,[vehicle]);
+        vehicleWrites++;
+      }},
+    })) as typeof transaction;
+    assert.equal((await importReaderProjects("WARCO",body)).vehicleCount,1);
+    assert.equal(vehicleWrites,1);
+    await importReaderProjects("WARCO",{...body,vehicles:undefined});
+    assert.equal(vehicleWrites,1);
+    assert.throws(() => parseReaderImport("WARCO",{...body,vehicles:[vehicle,vehicle]}));
+  } finally {prisma.$transaction = transaction;}
+});
+
 test('filtered export validates parent status and WIP, not document status or WIP',()=>{
  const root={...row,status_code:'09',out_of_wip:'1',parent_source_id:'0',is_project_map:'1'};
  const child={...row,source_id:'13',number:'2',parent_source_id:'12',is_project_map:'0'};

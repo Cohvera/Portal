@@ -5,6 +5,7 @@ import { prisma } from "@cohvera/database";
 import { createHash } from "node:crypto";
 
 import {projectChanges} from "./project-changes";
+import {tvVehicles} from "../tv";
 
 const profiles: Record<string, readonly string[]> = { QHOME: ["07"], WARCO: ["07"] };
 const invalid = (message: string): never => { throw new BadRequestException(message); };
@@ -99,12 +100,19 @@ export function parseReaderImport(companyCode: string, input: unknown, now = Dat
   if(selection&&projects.some(p=>(selection.statusCodes.length&&!selection.statusCodes.includes(p.code))||(!!selection.statusIds?.length&&!selection.statusIds.includes(p.statusId))||(selection.outOfWip==='on'&&!p.closed)||(selection.outOfWip==='off'&&p.closed)))return invalid('Hoofdproject valt buiten de opgegeven readerselectie.');
   const documentCount = projects.reduce((sum,p)=>sum+p.documents.length,0);
   const skipped = rows.length - projects.length - documentCount;
-  const digest = createHash("sha256").update(JSON.stringify({companyCode, observed, grouped, lifecycle, projects,...(selection?{selection,configRevision}:{})})).digest("hex");
-  return {projects, skipped, documentCount, grouped, lifecycle, selection,configRevision, observed: new Date(observed), digest};
+  const vehicles = body.vehicles === undefined ? undefined : tvVehicles(body.vehicles);
+  if (vehicles && (!lifecycle || vehicles.some(vehicle => !vehicle.source_id.trim() || !vehicle.plate.trim() ||
+      Object.values(vehicle).some(value => value.includes("\u0000")))))
+    return invalid("Ongeldige voertuigenlijst in de readerexport.");
+  vehicles?.sort((a,b) => a.source_id.localeCompare(b.source_id));
+  const digest = createHash("sha256").update(JSON.stringify({companyCode, observed, grouped, lifecycle, projects,
+    ...(selection?{selection,configRevision}:{}),...(vehicles?{vehicles}:{})})).digest("hex");
+  return {projects, skipped, documentCount, grouped, lifecycle, selection,configRevision, observed: new Date(observed), digest, vehicles};
 }
 
 export async function importReaderProjects(companyCode: string, input: unknown) {
   const parsed = parseReaderImport(companyCode, input);
+  const vehicleResult = parsed.vehicles ? {vehicleCount:parsed.vehicles.length} : {};
   return prisma.$transaction(async tx => {
     // Share the automatic import lock so concurrent imports cannot mix source stands.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(71620501)`;
@@ -119,7 +127,7 @@ export async function importReaderProjects(companyCode: string, input: unknown) 
     if (previous && previous.sourceObservedAt > parsed.observed)
       throw new ConflictException("Een nieuwere bronstand is al geïmporteerd.");
     if (previous?.digest === parsed.digest)
-      return {count: parsed.projects.length, skipped: parsed.skipped, documentCount: parsed.documentCount, duplicate: true};
+      return {count: parsed.projects.length, skipped: parsed.skipped, documentCount: parsed.documentCount, duplicate: true, ...vehicleResult};
     if (previous && previous.sourceObservedAt.getTime() === parsed.observed.getTime())
       throw new ConflictException("Dezelfde bronstand heeft andere inhoud.");
     const oldProjects = parsed.lifecycle ? await tx.project.findMany({where:{companyId:company.id,externalSource:"PLENION",sourceParentRecordId:null},include:{sourceStatusEvents:{select:{sourceRecordId:true}}}}) : [];
@@ -177,6 +185,13 @@ export async function importReaderProjects(companyCode: string, input: unknown) 
       snapshotId:`reader-${parsed.digest}`, digest:parsed.digest, sourceObservedAt:parsed.observed,
       projectCount:parsed.projects.length, receivedAt:new Date()};
     await tx.qboxImport.upsert({where:{companyCode},create:{companyCode,...data},update:data});
-    return {count:parsed.projects.length, skipped:parsed.skipped, documentCount:parsed.documentCount, duplicate:false};
+    if (parsed.vehicles) {
+      const imported = {receivedAt:data.receivedAt,fleet:{
+        schema_version:2,source_kind:data.sourceKind,snapshot_id:data.snapshotId,
+        source_observed_at:parsed.observed.toISOString(),vehicles:parsed.vehicles,
+      }};
+      await tx.tvBoard.upsert({where:{companyCode},create:{companyCode,...imported},update:imported});
+    }
+    return {count:parsed.projects.length, skipped:parsed.skipped, documentCount:parsed.documentCount, duplicate:false, ...vehicleResult};
   }, {timeout:60000});
 }
