@@ -26,7 +26,7 @@ De normale migratiestap past ook `20261214120000_tv_managed_vehicles` toe. Voor 
 
 Open de Plenion-connector in **Tools & Solutions → Middleware & Integrations** voor het juiste bedrijf. Het blok **Voertuigenimport** toont de ontvangen voertuigen, keuringsdatums, laatste tv-upload en bronstand. Bij een ontbrekende lijst verschijnt een lege toestand.
 
-De Portal-ondersteuning is opgenomen in deze repository. De directe voertuigreader is lokaal gebouwd in de qbox-connector-repository (reader 3.12.3) en moet nog afzonderlijk worden gepubliceerd.
+De Portal-ondersteuning is opgenomen in deze repository. Gebruik voor de directe voertuigimport reader 3.12.3 of nieuwer uit de [qbox-connector-repository](https://github.com/Cohvera/qbox-connector).
 
 | Bedrijf/route | Bron en aanvoer |
 | --- | --- |
