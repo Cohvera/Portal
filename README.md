@@ -110,7 +110,7 @@ The earlier password-login experiment remains reverted. This implementation uses
 
 ## Q-box Plenion connector
 
-Een lichte Python-connector stuurt de bestaande LAN-projectexport via HTTPS naar Cohvera. De connector wordt onderhouden in [Cohvera/qbox-connector](https://github.com/Cohvera/qbox-connector). Zie [installatie op Q-box en portaalserver](https://github.com/Cohvera/qbox-connector/blob/main/docs/INSTALLATIE.md).
+De Qbox-connector stuurt Plenion-data via HTTPS naar Cohvera. Warco gebruikt de [directe HFSQL-reader](https://github.com/Cohvera/qbox-connector/blob/main/plenion/server/README.md), Tomme de [Central Data Hub-connector](https://github.com/Cohvera/qbox-connector/blob/main/docs/INSTALLATIE.md). De connectorcode en installatiehandleidingen worden onderhouden in [Cohvera/qbox-connector](https://github.com/Cohvera/qbox-connector).
 
 ## Process Hub
 
@@ -252,13 +252,15 @@ de actuele verbindingsstatus niet. Bij de eerste import kijkt de Qbox maximaal
 48 uur terug. Met `sudo ./plenion.sh journal-sync` importeer je meteen, ook als
 de HFSQL-verbinding zelf nog faalt. De ruwe journaaltekst wordt niet verstuurd.
 
-De pagina toont de 24 verplichte exportvelden van readercontract v3 en 31 optionele PROJ-velden uit `apps/api/src/integrations/hfsql-columns.json`. De labels zijn gebaseerd op eerder onderzochte databasekolommen, niet op een openbare officiële Plenion-datadictionary. De Q-box meldt de werkelijk aanwezige namen; ontbrekende velden kunnen niet worden geselecteerd. Beheer vereist `projects.manage` binnen het gekozen bedrijf; lezen vereist `projects.read`.
+De pagina toont de 24 verplichte exportvelden van readercontract v3 en de optionele PROJ-velden uit `apps/api/src/integrations/hfsql-columns.json`. De labels zijn gebaseerd op eerder onderzochte databasekolommen. De Q-box meldt de werkelijk aanwezige namen; ontbrekende velden kunnen niet worden geselecteerd. Beheer vereist `projects.manage` binnen het gekozen bedrijf; lezen vereist `projects.read`. Houd de kolomcatalogus in Portal en qbox-connector gelijk. Reader 3.12.3 bevat ook `CalcPrijs` en vermeldt concretere configuratiefouten.
 
 Kolomkeuze vereist migratie `20261023120000_qbox_columns` en reader 3.2. Deploy eerst database/API/web, daarna de reader via `sudo python3 scripts/install_reader.py --target "$HOME/plenion-reader"` vanuit de qbox-connector repository. De reader vraagt de keuze op via het met bedrijfskey beveiligde `POST /api/integrations/qbox/reader-config`. Wijzigingen via `PUT /companies/:companyCode/middleware/qbox/columns` gebruiken een revisienummer tegen gelijktijdig overschrijven. Er wordt geen remote SQL of shellcode gestuurd.
 
 De reader behoudt koppelvelden, statussen, datums en bestaande projectselectie. Geselecteerde extra waarden worden bewaard en getoond bij hoofdprojecten en documenten, zonder lokale beheervelden te overschrijven. Uitvinken verwijdert deze extra bronwaarden bij de volgende volledige import; het wijzigt HFSQL niet. Configuratiefouten verhinderen een nieuwe upload. De toegepaste revisie wordt na een geslaagde upload lokaal bewaard en bij de volgende configuratie-opvraag bevestigd; de weergave kan één syncinterval achterlopen. Gedetailleerde installatie-/rollbackinformatie staat in qbox-connector `plenion/server/HFSQL_COLUMNS.md`.
 
 Reader 3.3 ondersteunt daarnaast hoofdprojectfilters voor statuscodes en UITWIP via Middleware, met migratie `20261023130000_qbox_filters`. De statuslijst komt uit de PRS-lookup van het betreffende bedrijf. Beide criteria worden met EN gecombineerd; alle documenten van een geselecteerd hoofdproject blijven behouden. De standaard is geen filter. Een geselecteerde export moet dezelfde keuze/configuratieversie dragen als Portal; oude of afwijkende exports worden geweigerd. Een smallere selectie verbergt dossiers uit de actuele importlijst zonder records/taken te verwijderen. De bestaande UI- en TV-filters blijven apart gelden.
+
+Reader 3.12 ondersteunt daarnaast automatische voertuigimport uit `RESOURCE` in dezelfde projectupload. Vanaf 3.12.2 zijn nummerplaatherkenning uit de omschrijving en selectie op numerieke Rescodes beschikbaar. De exacte selectie van de 19 actieve voertuigen van Warco moet nog worden gevalideerd. De DataHub-route van Tomme heeft aparte importdiagnose en voert de automatische import op zijn eigen pollinterval uit. Beide routes tonen de ontvangen voertuigen in Middleware. Zie [tv-scherm en voertuigimport](docs/tv/README.md#automatische-voertuigimport).
 
 ## MCP voor AI-assistenten
 

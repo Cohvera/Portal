@@ -22,6 +22,23 @@ Een bedrijf zonder voertuigenbron begint leeg. Als er al een Qbox-lijst voor dat
 
 De normale migratiestap past ook `20261214120000_tv_managed_vehicles` toe. Voor handmatig voertuigbeheer zijn de Portal-API, database en webapp voldoende.
 
+## Automatische voertuigimport
+
+Open de Plenion-connector in **Tools & Solutions → Middleware & Integrations** voor het juiste bedrijf. Het blok **Voertuigenimport** toont de ontvangen voertuigen, keuringsdatums, laatste tv-upload en bronstand. Bij een ontbrekende lijst verschijnt een lege toestand.
+
+De Portal-ondersteuning is opgenomen in deze repository. De directe voertuigreader is lokaal gebouwd in de qbox-connector-repository (reader 3.12.3) en moet nog afzonderlijk worden gepubliceerd.
+
+| Bedrijf/route | Bron en aanvoer |
+| --- | --- |
+| Tomme Energie | `cohvera-qbox.service` in DataHub-modus leest `tv-vehicles.json` via de geconfigureerde `QBOX_SOURCE_URL` en verstuurt het via `/api/integrations/qbox/tv` met de Tomme-importsleutel. |
+| Warco (directe HFSQL-reader) | Reader 3.12 en nieuwer leest optioneel `RESOURCE` volgens het lokale `data/vehicle-options.json`. De voertuigen zitten in de projectupload naar `/api/integrations/qbox/plenion/reader-projects`. |
+
+De Warco-voertuigimport gebruikt onder meer `IDResource`, `omschr` en `DatumVolgendeKeuring`. De nummerplaat wordt bij Warco uit de omschrijving gehaald. De huidige selectie op numerieke `Rescode` is breder dan de lijst met 19 voertuigen in gebruik in Plenion. Het exacte actief/inactief-filter is nog te bevestigen op de replica. Zie [HFSQL-reader en voertuigselectie](https://github.com/Cohvera/qbox-connector/blob/main/plenion/server/README.md#voertuigen-uit-resource-meesturen).
+
+Portal bewaart de directe voertuigimport samen met de bijbehorende projectstand in een transactie. Voor automatische tv-weergave moeten de voertuigen bij de laatste project-snapshot horen en actueel zijn. Als de Qbox de voertuigexport overslaat of als Tomme een tv-upload zonder voertuiglijst heeft, kan de lijst tijdelijk onbeschikbaar zijn. Het blok in de middleware meldt ook wanneer het tv-scherm de handmatig beheerde Portal-lijst gebruikt.
+
+Voor de directe voertuigimport zijn de bijgewerkte Portal-API en webapp en de bijbehorende reader nodig. De voertuiggegevens gebruiken de bestaande tv-opslag; zodra de migratie voor Autokeuringen is toegepast, is voor deze uitbreiding geen extra migratie nodig.
+
 ## 1. Portal-server: code, database en web bijwerken
 
 Zet de lokale wijzigingen eerst in een commit en push ze naar GitHub. Daarna **op de Portal-server**:
@@ -84,7 +101,7 @@ sudo journalctl -u cohvera-qbox -n 40 --no-pager
 
 Ook na een fout de service opnieuw starten. De dry-run leest de bronnen maar test geen serveropslag. De projectimport en tv-import zijn aparte verzoeken: mislukte tv-aanvoer draait een geslaagde projectimport niet terug. Aanvullende tv-data wordt iedere poll verstuurd (standaard 60 seconden), ook als de projecten niet gewijzigd zijn. Upload gaat uitsluitend via HTTPS met dezelfde Q-box-sleutel.
 
-**Bedrijfsindeling:** zowel projecten als tv-bronnen volgen `QBOX_IMPORT_COMPANY` op de Portal-server. Bij jullie staat dat voorlopig op `QHOME`, hoewel de bron Tomme is. Dit is één bron/doelbedrijf per serverconfiguratie; het toevoegen van meerdere onafhankelijke Q-boxen voor verschillende bedrijven vereist aparte sleutel-naar-bedrijfskoppelingen. De tv-weergave en instellingen zijn al geschikt voor alle bestaande bedrijven, maar kopiëren nooit automatisch Tomme-voertuigen naar andere bedrijven.
+**Bedrijfsindeling:** project- en tv-uploads gebruiken dezelfde unieke bedrijfssleutel. Voor Tomme staat de sleutel op de Portal-server bij `QBOX_IMPORT_KEY_TOMME` in `/root/Portal/.env` en op de connector bij `QBOX_IMPORT_API_KEY` in `/etc/cohvera-qbox/qbox.env`. De vroegere `QBOX_IMPORT_COMPANY=QHOME`-instelling was een tijdelijke legacy-route. De actuele toewijzing volgt de sleutel en de API controleert het doelbedrijf. Na een wijziging in de Portal-.env maak je de API-container opnieuw aan; na een Qbox-.env-wijziging herstart je `cohvera-qbox`.
 
 ## Actualiteit
 
